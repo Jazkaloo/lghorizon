@@ -79,6 +79,7 @@ from .const import (
 )
 from .epg import EpgCache
 from .keys import resolve_remote_key
+from .recordings import episode_title, resume_position, single_title
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -815,10 +816,25 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         """Send seek command."""
         await self._device.set_player_position(int(position * 1000))
 
+    async def _play_recording(self, recording_id: str) -> None:
+        """Play a recording, from where watching stopped."""
+        position = 0
+        try:
+            recording = await self.api.get_recording(recording_id)
+        except LGHorizonApiError as err:
+            _LOGGER.debug("No details of recording %s: %s", recording_id, err)
+        else:
+            if recording.recording_state == LGHorizonRecordingState.PLANNED:
+                raise ServiceValidationError(
+                    f"{recording.show_title or recording.title} is planned, not recorded yet"
+                )
+            position = resume_position(recording)
+        await self._device.play_recording(recording_id, position)
+
     async def async_play_media(self, media_type, media_id, **kwargs):
         """Support changing a channel."""
         if media_type == MediaType.EPISODE:
-            await self._device.play_recording(media_id)
+            await self._play_recording(media_id)
         elif media_type == MediaType.APP:
             await self._device.set_channel(media_id)
         elif media_type == MediaType.CHANNEL:
@@ -949,11 +965,12 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                         recording.__class__ = LGHorizonRecordingSingle
                         single_recording = cast(LGHorizonRecordingSingle, recording)
                         show_media = BrowseMedia(
-                            title=f"🔴 {single_recording.title}" if ongoing else single_recording.title,
+                            title=f"🔴 {single_recording.title}" if ongoing else single_title(single_recording),
                             media_class=MediaClass.EPISODE,
                             media_content_type=MediaType.EPISODE,
                             media_content_id=single_recording.id,
-                            can_play=True,
+                            can_play=recording.recording_state
+                            != LGHorizonRecordingState.PLANNED,
                             can_expand=False,
                             thumbnail=single_recording.poster_url,
                         )
@@ -972,13 +989,14 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                     LGHorizonRecordingSingle, list_show_recording
                 )
                 ep_ongoing = list_show_recording.recording_state == LGHorizonRecordingState.ONGOING
-                ep_title = f"S{str(single_show_recording.season_number).zfill(2)}E{str(single_show_recording.episode_number).zfill(2)} {single_show_recording.episode_title or ''}"
+                ep_title = episode_title(single_show_recording)
                 show_media = BrowseMedia(
                     title=f"🔴 {ep_title}" if ep_ongoing else ep_title,
                     media_class=MediaClass.EPISODE,
                     media_content_type=MediaType.EPISODE,
                     media_content_id=single_show_recording.episode_id,
-                    can_play=True,
+                    can_play=list_show_recording.recording_state
+                    != LGHorizonRecordingState.PLANNED,
                     can_expand=False,
                     thumbnail=single_show_recording.poster_url,
                 )
