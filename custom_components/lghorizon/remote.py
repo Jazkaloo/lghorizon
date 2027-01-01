@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from lghorizon import LGHorizonApi, LGHorizonDevice, LGHorizonRunningState
+from .horizon_lib import LGHorizonApi, LGHorizonDevice, LGHorizonRunningState
 
 from .const import API, CONF_SELECTED_DEVICES, DOMAIN, signal_device_state
 from .keys import resolve_remote_key

@@ -5,7 +5,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from lghorizon import COUNTRY_SETTINGS, LGHorizonProfile
+from .horizon_lib import COUNTRY_SETTINGS, LGHorizonProfile
 
 from .const import API, CONF_COUNTRY_CODE, CONF_PROFILE_ID, DOMAIN, entry_setting
 

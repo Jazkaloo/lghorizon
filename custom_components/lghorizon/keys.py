@@ -2,7 +2,7 @@
 
 import logging
 
-from lghorizon import const as lghorizon_const
+from .horizon_lib import const as lghorizon_const
 
 _LOGGER = logging.getLogger(__name__)
 

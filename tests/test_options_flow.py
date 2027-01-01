@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from lghorizon import (
+from custom_components.lghorizon.horizon_lib import (
     COUNTRY_SETTINGS,
     LGHorizonApiConnectionError,
     LGHorizonChannel,

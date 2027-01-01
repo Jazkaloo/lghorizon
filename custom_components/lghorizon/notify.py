@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 
-from lghorizon import (
+from .horizon_lib import (
     LGHorizonApi,
     LGHorizonDevice,
     LGHorizonRunningState,

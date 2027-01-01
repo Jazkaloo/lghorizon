@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState, SOURCE_REAUTH
 from homeassistant.core import HomeAssistant
-from lghorizon import (
+from custom_components.lghorizon.horizon_lib import (
     LGHorizonAuth,
     LGHorizonApiConnectionError,
     LGHorizonApiLockedError,

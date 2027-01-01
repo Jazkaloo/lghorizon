@@ -5,7 +5,7 @@ import datetime as dt
 import logging
 
 from homeassistant.util import dt as dt_util
-from lghorizon import LGHorizonApi, LGHorizonEpgEvent
+from .horizon_lib import LGHorizonApi, LGHorizonEpgEvent
 
 _LOGGER = logging.getLogger(__name__)
 

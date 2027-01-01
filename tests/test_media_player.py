@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
-from lghorizon import (
+from custom_components.lghorizon.horizon_lib import (
     LGHorizonApiConnectionError,
     LGHorizonApiUnauthorizedError,
     LGHorizonRunningState,

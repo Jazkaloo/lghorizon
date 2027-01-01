@@ -27,7 +27,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 
 
-from lghorizon import (
+from .horizon_lib import (
     LGHorizonApiError,
     LGHorizonApiUnauthorizedError,
     LGHorizonApiConnectionError,

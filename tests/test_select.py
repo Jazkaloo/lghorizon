@@ -6,7 +6,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from lghorizon import COUNTRY_SETTINGS, LGHorizonProfile
+from custom_components.lghorizon.horizon_lib import COUNTRY_SETTINGS, LGHorizonProfile
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon.const import CONF_CHANNEL_SORT, CONF_PROFILE_ID, DOMAIN

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
-from lghorizon import LGHorizonEpg, LGHorizonEpgEntry
+from custom_components.lghorizon.horizon_lib import LGHorizonEpg, LGHorizonEpgEntry
 
 from custom_components.lghorizon.epg import EpgCache
 

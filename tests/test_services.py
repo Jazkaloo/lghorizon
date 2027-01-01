@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_component import async_update_entity
 from homeassistant.helpers.event import async_track_state_change_event
-from lghorizon import LGHorizonDevice, LGHorizonRunningState
+from custom_components.lghorizon.horizon_lib import LGHorizonDevice, LGHorizonRunningState
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon.keys import REMOTE_KEYS

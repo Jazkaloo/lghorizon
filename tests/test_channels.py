@@ -7,7 +7,7 @@ import pytest
 from homeassistant.components.media_player import MediaClass, MediaType
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from lghorizon import (
+from custom_components.lghorizon.horizon_lib import (
     COUNTRY_SETTINGS,
     LGHorizonChannel,
     LGHorizonProfile,

@@ -18,7 +18,7 @@ from homeassistant.helpers.selector import (
 )
 import homeassistant.helpers.config_validation as cv
 
-from lghorizon import (
+from .horizon_lib import (
     LGHorizonApi,
     LGHorizonApiError,
     LGHorizonApiUnauthorizedError,

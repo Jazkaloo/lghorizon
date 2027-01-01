@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
-from lghorizon import LGHorizonDevice, LGHorizonRunningState
+from custom_components.lghorizon.horizon_lib import LGHorizonDevice, LGHorizonRunningState
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon.const import DOMAIN

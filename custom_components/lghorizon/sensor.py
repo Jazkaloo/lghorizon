@@ -13,7 +13,7 @@ import logging
 SCAN_INTERVAL = timedelta(hours=1)
 _LOGGER = logging.getLogger(__name__)
 
-from lghorizon import LGHorizonApi, LGHorizonRecordingQuota, COUNTRY_SETTINGS  # noqa: E402
+from .horizon_lib import LGHorizonApi, LGHorizonRecordingQuota, COUNTRY_SETTINGS  # noqa: E402
 
 
 async def async_setup_entry(
