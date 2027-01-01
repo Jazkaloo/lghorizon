@@ -10,6 +10,7 @@ from typing import cast
 import voluptuous as vol
 
 from homeassistant.components.media_player import (
+    BrowseError,
     BrowseMedia,
     MediaClass,
     MediaPlayerEntity,
@@ -79,6 +80,17 @@ from .const import (
 )
 from .epg import EpgCache
 from .keys import resolve_remote_key
+from .replay import (
+    REPLAY,
+    REPLAY_CHANNEL,
+    REPLAY_CHANNELS,
+    REPLAY_DAY,
+    ReplayGuide,
+    browse_channels,
+    browse_days,
+    browse_programmes,
+    replay_channels,
+)
 from .recordings import episode_title, resume_position, single_title
 
 _LOGGER = logging.getLogger(__name__)
@@ -835,6 +847,8 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         """Support changing a channel."""
         if media_type == MediaType.EPISODE:
             await self._play_recording(media_id)
+        elif media_type == REPLAY:
+            await self._device.play_replay(media_id)
         elif media_type == MediaType.APP:
             await self._device.set_channel(media_id)
         elif media_type == MediaType.CHANNEL:
@@ -866,6 +880,9 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
     async def async_browse_media(self, media_content_type=None, media_content_id=None):
         """Support browsing media."""
         if media_content_type in [None, "main"]:
+            folders = [("Opnames", "recordings"), ("Kanalen", "channels")]
+            if replay_channels(self.api, self._visible_channels()):
+                folders.append(("Terugkijken", REPLAY_CHANNELS))
             return BrowseMedia(
                 title="LG Horizon",
                 media_class=MediaClass.DIRECTORY,
@@ -882,12 +899,24 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                         can_play=False,
                         can_expand=True,
                     )
-                    for title, content_type in (
-                        ("Opnames", "recordings"),
-                        ("Kanalen", "channels"),
-                    )
+                    for title, content_type in folders
                 ],
                 children_media_class=MediaClass.DIRECTORY,
+            )
+        if media_content_type == REPLAY_CHANNELS:
+            return browse_channels(replay_channels(self.api, self._visible_channels()))
+        if media_content_type in (REPLAY_CHANNEL, REPLAY_DAY):
+            channel_id, _, day = media_content_id.partition("|")
+            channel = self._channels.get(channel_id)
+            if channel is None:
+                raise BrowseError(f"Unknown channel {channel_id}")
+            if media_content_type == REPLAY_CHANNEL:
+                return browse_days(self.api, channel)
+            guide = self.hass.data[DOMAIN][self.entry.entry_id].setdefault(
+                "replay_guide", ReplayGuide(self.api)
+            )
+            return await browse_programmes(
+                self.api, guide, channel, dt.date.fromisoformat(day)
             )
         if media_content_type == "channels":
             return BrowseMedia(

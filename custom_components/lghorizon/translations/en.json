@@ -175,5 +175,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "button": {
+      "start_over": {
+        "name": "Start over"
+      }
+    }
   }
 }

@@ -1,6 +1,7 @@
 """The lghorizon integration."""
 
 from __future__ import annotations
+import json
 import logging
 import voluptuous as vol
 
@@ -24,7 +25,7 @@ from .const import (
     entry_setting,
 )
 
-PLATFORMS = ["media_player", "remote", "sensor", "notify", "select"]
+PLATFORMS = ["media_player", "remote", "sensor", "notify", "select", "button"]
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -116,6 +117,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except LGHorizonApiConnectionError as err:
         raise ConfigEntryNotReady("Unable to connect to the LG Horizon API") from err
     entry.async_on_unload(api.disconnect)
+
+    async def _test_push(event) -> None:
+        """TEST ONLY: send a pushToTV with another form."""
+        for device in (await api.get_devices()).values():
+            await device._mqtt_client.publish_message(
+                f"{auth.household_id}/{device.device_id}",
+                json.dumps(
+                    {
+                        "id": "testtest",
+                        "type": "CPE.pushToTV",
+                        "source": {
+                            "clientId": device._mqtt_client.client_id,
+                            "friendlyDeviceName": "Home Assistant",
+                        },
+                        "status": event.data["status"],
+                    }
+                ),
+            )
+
+    entry.async_on_unload(hass.bus.async_listen("lghorizon_test_push", _test_push))
 
     @callback
     def _start_reauth() -> None:

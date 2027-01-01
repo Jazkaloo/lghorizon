@@ -53,6 +53,7 @@ def player(hass: HomeAssistant, mock_config_entry: MockConfigEntry):
     device.set_channel_by_number = AsyncMock()
     device.device_state.source_type = LGHorizonSourceType.LINEAR
     api = MagicMock()
+    api.get_replay_duration = MagicMock(return_value=0)
     entity = LGHorizonMediaPlayer(device, api, hass, mock_config_entry)
     entity._channels = {channel.id: channel for channel in LINEUP}
     return entity
@@ -257,6 +258,7 @@ async def test_favorites_order_is_only_used_when_chosen(
     entry.add_to_hass(hass)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"replay_channel_ids": set()}
     api = MagicMock()
+    api.get_replay_duration = MagicMock(return_value=0)
     api.get_profile_channels = AsyncMock(return_value={ch.id: ch for ch in LINEUP})
     device = MagicMock(set_callback=AsyncMock())
     entity = LGHorizonMediaPlayer(device, api, hass, entry)
