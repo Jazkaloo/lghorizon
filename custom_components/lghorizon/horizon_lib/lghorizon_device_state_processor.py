@@ -69,9 +69,7 @@ class LGHorizonDeviceStateProcessor:
         now = monotonic()
         cached = self._details.get(url)
         if cached is not None and now - cached[0] < DETAILS_LIFETIME:
-            _LOGGER.debug("TEST reused %s", service_path.split("?")[0][:60])
             return cached[1]
-        _LOGGER.debug("TEST requested %s", service_path.split("?")[0][:60])
         result = await self._auth.request(service_url, service_path)
         self._details.pop(url, None)
         if not result:

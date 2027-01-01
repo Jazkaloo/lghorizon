@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 import logging
-import socket
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
@@ -117,16 +116,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except LGHorizonApiConnectionError as err:
         raise ConfigEntryNotReady("Unable to connect to the LG Horizon API") from err
     entry.async_on_unload(api.disconnect)
-
-    async def _test_disconnect(_event) -> None:
-        """TEST ONLY: cut the connection, like a network failure does."""
-        sock = api._mqtt_client._mqtt_client.socket()
-        raw = getattr(sock, "_socket", sock)
-        await hass.async_add_executor_job(raw.shutdown, socket.SHUT_RDWR)
-
-    entry.async_on_unload(
-        hass.bus.async_listen("lghorizon_test_disconnect", _test_disconnect)
-    )
 
     @callback
     def _start_reauth() -> None:
