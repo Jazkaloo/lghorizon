@@ -19,6 +19,7 @@ from custom_components.lghorizon.horizon_lib import (
 from custom_components.lghorizon.horizon_lib.lghorizon_models import (
     LGHorizonEpg,
     LGHorizonEpgEntry,
+    LGHorizonEpgEvent,
 )
 from custom_components.lghorizon.media_player import LGHorizonMediaPlayer
 
@@ -224,7 +225,10 @@ async def test_start_over(
     device.device_state = MagicMock(
         source_type=source_type, id="event-1", channel_id="NL_1"
     )
-    button = LGHorizonStartOverButton(api, device, player._channels)
+    button = LGHorizonStartOverButton(
+        player.entry.entry_id, api, device, player._channels
+    )
+    button.hass = player.hass
 
     if replay or recording:
         await button.async_press()
@@ -262,3 +266,66 @@ async def test_button_is_only_added_with_replay(
         await hass.async_block_till_done()
 
     assert len(hass.states.async_entity_ids("button")) == int(has_replay)
+
+
+HOUR = 3600
+
+
+@pytest.mark.parametrize(
+    ("flags", "ended", "running"),
+    [
+        ({}, True, True),
+        ({"hasReplayTV": False}, False, True),
+        ({"hasStartOver": False}, True, False),
+        ({"replayAvailabilityEnd": NOW.timestamp() - HOUR}, False, False),
+        ({"replayAvailabilityEnd": NOW.timestamp() + HOUR}, True, True),
+        ({"replayAvailabilityStart": NOW.timestamp() + HOUR}, False, False),
+    ],
+)
+async def test_broadcaster_decides_per_programme(
+    player, flags: dict, ended: bool, running: bool
+) -> None:
+    now = NOW.timestamp()
+    events = [
+        {"id": "ended", "title": "A", "startTime": now - 7200, "endTime": now - 3600},
+        {"id": "running", "title": "B", "startTime": now - 600, "endTime": now + 600},
+    ]
+    player.api.get_epg_segment = AsyncMock(
+        return_value=LGHorizonEpg(
+            [
+                LGHorizonEpgEntry(
+                    {"channelId": "NL_1", "events": [{**e, **flags} for e in events]}
+                )
+            ]
+        )
+    )
+
+    folder = await player.async_browse_media("replay_day", "NL_1|2027-01-01")
+
+    assert [child.media_content_id for child in folder.children] == [
+        f"NL_1|{name}" for name, shown in (("ended", ended), ("running", running)) if shown
+    ]
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_start_over_follows_the_guide(player, allowed: bool) -> None:
+    device = player._device
+    device.device_state = MagicMock(
+        source_type=LGHorizonSourceType.LINEAR, id="event-1", channel_id="NL_1"
+    )
+    event = LGHorizonEpgEvent({"id": "event-1", "hasStartOver": allowed}, "NL_1")
+    player.hass.data[DOMAIN][player.entry.entry_id]["epg"] = MagicMock(
+        events=lambda channel_id: [event]
+    )
+    button = LGHorizonStartOverButton(
+        player.entry.entry_id, player.api, device, player._channels
+    )
+    button.hass = player.hass
+
+    if allowed:
+        await button.async_press()
+        device.play_replay.assert_awaited_once_with("event-1", "NL_1")
+    else:
+        with pytest.raises(ServiceValidationError):
+            await button.async_press()
+        device.play_replay.assert_not_awaited()

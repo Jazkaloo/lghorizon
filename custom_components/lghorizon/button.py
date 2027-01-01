@@ -29,7 +29,7 @@ async def async_setup_entry(
     devices = await api.get_devices()
     selected_devices = entry.data.get(CONF_SELECTED_DEVICES, [])
     async_add_entities(
-        LGHorizonStartOverButton(api, device, channels)
+        LGHorizonStartOverButton(entry.entry_id, api, device, channels)
         for device in devices.values()
         if not selected_devices or device.device_id in selected_devices
     )
@@ -45,11 +45,13 @@ class LGHorizonStartOverButton(ButtonEntity):
 
     def __init__(
         self,
+        entry_id: str,
         api: LGHorizonApi,
         device: LGHorizonDevice,
         channels: dict[str, LGHorizonChannel],
     ) -> None:
         """Init the button."""
+        self._entry_id = entry_id
         self._api = api
         self._device = device
         self._channels = channels
@@ -76,6 +78,17 @@ class LGHorizonStartOverButton(ButtonEntity):
             )
         )
 
+    def _guide_allows(self, channel_id: str, event_id: str) -> bool:
+        """Return False if the guide says that this cannot be started over."""
+        guide = self.hass.data[DOMAIN][self._entry_id].get("epg")
+        if guide is None:
+            return True
+        return all(
+            event.has_start_over
+            for event in guide.events(channel_id)
+            if event.event_id == event_id
+        )
+
     async def async_press(self) -> None:
         """Start the programme or recording from the beginning."""
         state = self._device.device_state
@@ -90,7 +103,11 @@ class LGHorizonStartOverButton(ButtonEntity):
                 state.id
             ):
                 channel = self._channels.get(state.channel_id)
-                if channel is not None and self._api.allows_start_over(channel):
+                if (
+                    channel is not None
+                    and self._api.allows_start_over(channel)
+                    and self._guide_allows(state.channel_id, state.id)
+                ):
                     await self._device.play_replay(state.id, state.channel_id)
                     return
         raise ServiceValidationError("This programme cannot be started over")

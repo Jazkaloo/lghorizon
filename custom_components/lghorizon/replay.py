@@ -98,6 +98,14 @@ def replay_channels(
     return [channel for channel in channels if api.get_replay_duration(channel) > 0]
 
 
+def _is_available(event: LGHorizonEpgEvent, now: float, running: bool) -> bool:
+    """Return whether the broadcaster allows watching this programme now."""
+    if not (event.has_start_over if running else event.has_replay):
+        return False
+    first, last = event.replay_available_from, event.replay_available_until
+    return (first is None or first <= now) and (last is None or now <= last)
+
+
 def _folder(
     title: str, media_type: str, media_id: str, children: list[BrowseMedia] | None
 ) -> BrowseMedia:
@@ -181,7 +189,9 @@ async def browse_programmes(
         channel.id, max(start, oldest), min(end, now)
     ):
         running = event.end_time is not None and event.end_time > now.timestamp()
-        if running and not api.allows_start_over(channel):
+        if not _is_available(event, now.timestamp(), running) or (
+            running and not api.allows_start_over(channel)
+        ):
             continue
         title = f"{dt_util.as_local(dt_util.utc_from_timestamp(event.start_time)):%H:%M} {event.title}"
         if event.episode_name and event.episode_name != event.title:
