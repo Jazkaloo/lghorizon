@@ -168,6 +168,10 @@
         "entity_id": {
           "name": "Entity Id",
           "description": "Entiteit ID van je mediabox."
+        },
+        "profile": {
+          "name": "Profiel",
+          "description": "Naam van het profiel. Leeg is het profiel dat in de integratie is ingesteld."
         }
       }
     }

@@ -103,3 +103,7 @@ get_favorites:
   fields:
     entity_id:
       example: "media_player.tv_box_livingroom"
+    profile:
+      example: "Kids"
+      selector:
+        text:

@@ -184,4 +184,4 @@ async def test_get_favorites_is_an_action_with_a_response(
         return_response=True,
     )
 
-    assert response == {entity_id: {"channels": []}}
+    assert response == {entity_id: {"profile": None, "channels": []}}

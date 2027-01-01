@@ -26,6 +26,7 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -51,6 +52,7 @@ from lghorizon import (
     LGHorizonUIStateType,
     LGHorizonApi,
     LGHorizonMediaType,
+    LGHorizonProfile,
     LGHorizonSourceType,
     MEDIA_KEY_TV,
 )
@@ -59,6 +61,7 @@ from .const import (
     API,
     CONF_CHANNEL_SORT,
     CONF_EXCLUDED_CHANNELS,
+    CONF_PROFILE,
     CONF_PROFILE_ID,
     CONF_REMOTE_KEY,
     CONF_SELECTED_DEVICES,
@@ -178,7 +181,7 @@ async def async_setup_entry(
     )
     platform.async_register_entity_service(
         GET_FAVORITES,
-        default_service_schema,
+        cv.make_entity_service_schema({vol.Optional(CONF_PROFILE): cv.string}),
         "async_get_favorites",
         supports_response=SupportsResponse.ONLY,
     )
@@ -581,27 +584,38 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             await self._load_favorite_order()
         await self._refresh_replay_channels()
 
-    async def _favorites(self) -> list[str]:
-        """Return the favorite channel ids of the profile, in the user's order."""
+    async def _profile(self, wanted: str | None = None) -> LGHorizonProfile | None:
+        """Return the profile with this name or id, by default the configured one."""
         profiles = await self.api.get_profiles()
-        # Same fallback as the library uses for the channels themselves
-        profile = profiles.get(
-            entry_setting(self.entry, CONF_PROFILE_ID)
-        ) or next(iter(profiles.values()), None)
-        return profile.favorite_channels if profile else []
+        if wanted is None:
+            # Same fallback as the library uses for the channels themselves
+            return profiles.get(
+                entry_setting(self.entry, CONF_PROFILE_ID)
+            ) or next(iter(profiles.values()), None)
+        for profile in profiles.values():
+            if wanted == profile.id or wanted.casefold() == profile.name.casefold():
+                return profile
+        names = ", ".join(profile.name for profile in profiles.values())
+        raise ServiceValidationError(f"Unknown profile '{wanted}', choose from: {names}")
 
     async def _load_favorite_order(self) -> None:
         """Remember the position of every favorite, for sorting."""
+        profile = await self._profile()
         self._favorite_order = {
             channel_id: position
-            for position, channel_id in enumerate(await self._favorites())
+            for position, channel_id in enumerate(
+                profile.favorite_channels if profile else []
+            )
         }
 
-    async def async_get_favorites(self) -> ServiceResponse:
+    async def async_get_favorites(self, profile: str | None = None) -> ServiceResponse:
         """Return the favorites; read from memory, without a call to the provider."""
+        if (chosen := await self._profile(profile)) is None:
+            return {"profile": None, "channels": []}
+        lineup = await self.api.get_profile_channels(chosen.id)
         channels = []
-        for channel_id in await self._favorites():
-            if (ch := self._channels.get(channel_id)) is None:
+        for channel_id in chosen.favorite_channels:
+            if (ch := lineup.get(channel_id)) is None:
                 continue
             streaming = ch.channel_json.get("externalStreamingProtocols")
             channels.append(
@@ -613,7 +627,7 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                     "external_streaming": None if streaming is None else bool(streaming),
                 }
             )
-        return {"channels": channels}
+        return {"profile": chosen.name, "channels": channels}
 
     async def async_will_remove_from_hass(self) -> None:
         """Clean up when entity is removed."""

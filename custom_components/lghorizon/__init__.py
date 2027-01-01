@@ -24,7 +24,7 @@ from .const import (
     entry_setting,
 )
 
-PLATFORMS = ["media_player", "remote", "sensor", "notify"]
+PLATFORMS = ["media_player", "remote", "sensor", "notify", "select"]
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(

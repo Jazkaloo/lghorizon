@@ -168,6 +168,10 @@
         "entity_id": {
           "name": "Entity Id",
           "description": "Id of your media box."
+        },
+        "profile": {
+          "name": "Profile",
+          "description": "Name of the profile. Leave empty for the profile set in the integration."
         }
       }
     }

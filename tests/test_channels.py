@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.components.media_player import MediaClass, MediaType
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from lghorizon import (
     COUNTRY_SETTINGS,
     LGHorizonChannel,
@@ -261,22 +262,34 @@ async def test_favorites_order_is_only_used_when_chosen(
     )
 
 
+def lineup_with(streaming: dict[str, dict]) -> dict[str, LGHorizonChannel]:
+    return {
+        ch.id: LGHorizonChannel(
+            ch.channel_json
+            | (
+                {"externalStreamingProtocols": streaming[ch.id]}
+                if ch.id in streaming
+                else {}
+            )
+        )
+        for ch in LINEUP
+    }
+
+
 async def test_get_favorites_returns_the_order_and_streaming_of_the_favorites(
     player,
 ) -> None:
     """Channels that left the lineup are skipped; unknown streaming stays unknown."""
-    streaming = {"NL_000001": {"linear": ["AirPlay"]}, "NL_000018": {}}
-    for channel_id, protocols in streaming.items():
-        channel = player._channels[channel_id]
-        player._channels[channel_id] = LGHorizonChannel(
-            channel.channel_json | {"externalStreamingProtocols": protocols}
-        )
+    player.api.get_profile_channels = AsyncMock(
+        return_value=lineup_with({"NL_000001": {"linear": ["AirPlay"]}, "NL_000018": {}})
+    )
     set_profiles(
         player, {"profile-1": ["NL_000018", "NL_999999", "NL_000002", "NL_000001"]}
     )
 
     response = await player.async_get_favorites()
 
+    assert response["profile"] == "profile-1"
     assert response["channels"][0] == {
         "id": "NL_000018",
         "name": "ESPN",
@@ -290,8 +303,39 @@ async def test_get_favorites_returns_the_order_and_streaming_of_the_favorites(
     ]
 
 
-@pytest.mark.parametrize("favorites", [{}, {"profile-1": []}])
-async def test_get_favorites_without_favorites_is_empty(player, favorites) -> None:
-    set_profiles(player, favorites)
+async def test_get_favorites_of_another_profile(player) -> None:
+    """By name, whatever the capitals, or by id; the own list is left alone."""
+    player.api.get_profiles = AsyncMock(
+        return_value={
+            key: LGHorizonProfile(
+                {"profileId": key, "name": name, "favoriteChannels": favorites}
+            )
+            for key, name, favorites in (
+                ("profile-1", "Home", ["NL_000001"]),
+                ("profile-2", "Sport", ["NL_000018", "NL_000014"]),
+                ("profile-3", "Empty", []),
+            )
+        }
+    )
+    player.api.get_profile_channels = AsyncMock(return_value=lineup_with({}))
+    before = player.source_list
 
-    assert await player.async_get_favorites() == {"channels": []}
+    for wanted in ("sport", "profile-2"):
+        response = await player.async_get_favorites(wanted)
+        assert response["profile"] == "Sport"
+        assert [c["name"] for c in response["channels"]] == ["ESPN", "Ziggo Sport 1"]
+    player.api.get_profile_channels.assert_awaited_with("profile-2")
+    assert await player.async_get_favorites("Empty") == {
+        "profile": "Empty",
+        "channels": [],
+    }
+    assert player.source_list == before
+
+    with pytest.raises(ServiceValidationError, match="Home, Sport, Empty"):
+        await player.async_get_favorites("Kids")
+
+
+async def test_get_favorites_without_profiles_is_empty(player) -> None:
+    set_profiles(player, {})
+
+    assert await player.async_get_favorites() == {"profile": None, "channels": []}

@@ -71,6 +71,8 @@ Click on the gear icon of the integration to change these settings afterwards:
 | Channel order     | By channel number, alphabetical, or in the order you gave the favorites of the profile. Reload the integration after changing that order |
 | Excluded channels | Channels that are left out of the source list                                                                                          |
 
+With more than one profile there is also a select entity for the profile, for use on a dashboard or in an automation. It is disabled by default; enable it on the entities page of the integration. Choosing a profile reloads the integration, so the box is unavailable for a moment.
+
 ## Fetching your refresh token
 
 For integrations other than Ziggo a password is not used, instead, you need to supply a refresh token so the integration can retrieve an access token to communicate with your provider. To get the refresh token you need to open the developer toolbar in your chromium based browser.
@@ -193,16 +195,20 @@ data:
   delay_secs: 1
 ```
 
-This action returns the favorite channels of the profile, in the order you gave them. It does not contact the provider. Reload the integration after changing your favorites.
+This action returns the favorite channels of a profile, in the order you gave them. Without `profile` it uses the profile of the integration. It does not contact the provider. Reload the integration after changing your favorites.
 
 ```yaml
 action: lghorizon.get_favorites
 target:
   entity_id: media_player.ziggo_beneden
+data:
+  profile: Kids
 response_variable: favorites
 ```
 
-Every channel in `favorites["media_player.ziggo_beneden"].channels` has an `id`, `name`, `channel_number` and `external_streaming`. The last one is `false` when the provider lists no external streaming (AirPlay, Google Cast) for the channel, and `null` when it does not say. At Ziggo, `false` matches the ESPN channels, which are missing from the Ziggo GO app on a tv.
+The answer in `favorites["media_player.ziggo_beneden"]` has the name of the `profile` and its `channels`, each with an `id`, `name`, `channel_number` and `external_streaming`.
+
+This is the list of the box. An app of the provider on a tv can leave channels out, so its numbering can differ. `external_streaming` helps with that: it is `false` when the provider lists no external streaming (AirPlay, Google Cast) for the channel, and `null` when it does not say. At Ziggo it is `false` for the ESPN channels, which are missing from the Ziggo GO app on a tv.
 
 ## Having issues?
 
