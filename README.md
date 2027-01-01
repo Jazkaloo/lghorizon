@@ -148,6 +148,10 @@ target:
 
 A number is sent to the box as key presses, just like on the remote control. When the box shows your favorites, it reads the number as a place in that list: at Ziggo `67` then opens your 67th favorite, and `401` does not open channel 401. To open a channel whatever the box shows, use `media_player.select_source` with its name, or pass the id of the channel (for example `NL_000001_019401`) as `media_content_id`. The channels under "Browse media" use the id.
 
+## Recordings
+
+"Browse media" shows your recordings. A planned recording has its date and time in front and cannot be played yet. An episode without a real number gets its broadcast date. A recording that you watched partly continues where you stopped, also when you stopped on another device; a finished one starts at the beginning.
+
 ## Custom services
 
 This service can be called to start a recording. Note that this shows a pop-up on screen and confirmation is required.
