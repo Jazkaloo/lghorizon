@@ -262,27 +262,13 @@ async def test_favorites_order_is_only_used_when_chosen(
     )
 
 
-def lineup_with(streaming: dict[str, dict]) -> dict[str, LGHorizonChannel]:
-    return {
-        ch.id: LGHorizonChannel(
-            ch.channel_json
-            | (
-                {"externalStreamingProtocols": streaming[ch.id]}
-                if ch.id in streaming
-                else {}
-            )
-        )
-        for ch in LINEUP
-    }
-
-
-async def test_get_favorites_returns_the_order_and_streaming_of_the_favorites(
-    player,
-) -> None:
-    """Channels that left the lineup are skipped; unknown streaming stays unknown."""
-    player.api.get_profile_channels = AsyncMock(
-        return_value=lineup_with({"NL_000001": {"linear": ["AirPlay"]}, "NL_000018": {}})
+async def test_get_favorites_returns_the_order_and_the_hidden_channels(player) -> None:
+    """Channels that left the lineup are skipped."""
+    lineup = {ch.id: ch for ch in LINEUP}
+    lineup["NL_000018"] = LGHorizonChannel(
+        lineup["NL_000018"].channel_json | {"isHidden": True}
     )
+    player.api.get_profile_channels = AsyncMock(return_value=lineup)
     set_profiles(
         player, {"profile-1": ["NL_000018", "NL_999999", "NL_000002", "NL_000001"]}
     )
@@ -294,12 +280,11 @@ async def test_get_favorites_returns_the_order_and_streaming_of_the_favorites(
         "id": "NL_000018",
         "name": "ESPN",
         "channel_number": 18,
-        "external_streaming": False,
+        "hidden": True,
     }
-    assert [(c["name"], c["external_streaming"]) for c in response["channels"]] == [
-        ("ESPN", False),
-        ("NPO 2", None),
-        ("NPO 1", True),
+    assert [(c["name"], c["hidden"]) for c in response["channels"][1:]] == [
+        ("NPO 2", False),
+        ("NPO 1", False),
     ]
 
 
@@ -317,7 +302,7 @@ async def test_get_favorites_of_another_profile(player) -> None:
             )
         }
     )
-    player.api.get_profile_channels = AsyncMock(return_value=lineup_with({}))
+    player.api.get_profile_channels = AsyncMock(return_value={ch.id: ch for ch in LINEUP})
     before = player.source_list
 
     for wanted in ("sport", "profile-2"):

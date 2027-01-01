@@ -1,12 +1,15 @@
 """Tests for the entity services of the LG Horizon media player."""
 
+import asyncio
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import yaml
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_component import async_update_entity
+from homeassistant.helpers.event import async_track_state_change_event
 from lghorizon import LGHorizonDevice, LGHorizonRunningState
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -26,6 +29,7 @@ def make_device() -> LGHorizonDevice:
     mqtt_client.client_id = "client"
     device = LGHorizonDevice(DEVICE_JSON, mqtt_client, MagicMock(), MagicMock(), {})
     device.device_state.state = LGHorizonRunningState.ONLINE_RUNNING
+    device.device_state.id = "event-1"
     device.send_key_to_box = AsyncMock()
     device.skip_ad_break = AsyncMock()
     device.rewind = AsyncMock()
@@ -185,3 +189,50 @@ async def test_get_favorites_is_an_action_with_a_response(
     )
 
     assert response == {entity_id: {"profile": None, "channels": []}}
+
+
+@pytest.mark.parametrize(
+    ("running_state", "delay", "titles"),
+    [
+        # Zap: the details of the new program arrive shortly after the reset
+        (LGHorizonRunningState.ONLINE_RUNNING, 0.05, ["Old", "New"]),
+        # The details never come: show that nothing is known, do not keep the old
+        (LGHorizonRunningState.ONLINE_RUNNING, None, ["Old", None]),
+        (LGHorizonRunningState.ONLINE_STANDBY, None, ["Old", None]),
+    ],
+)
+async def test_zapping_does_not_show_an_empty_player(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    two_apis,
+    running_state: LGHorizonRunningState,
+    delay: float | None,
+    titles: list[str | None],
+) -> None:
+    """The library clears the state, and fetches the new program after that."""
+    device, _, _ = two_apis
+    device.device_state.id = "old"
+    device.device_state.show_title = "Old"
+    entity_id = await set_up(hass, mock_config_entry)
+    seen = [hass.states.get(entity_id).attributes.get("media_title")]
+    async_track_state_change_event(
+        hass,
+        entity_id,
+        callback(
+            lambda event: seen.append(
+                event.data["new_state"].attributes.get("media_title")
+            )
+        ),
+    )
+
+    device.device_state.reset()
+    device.device_state.state = running_state
+    update = hass.async_create_task(async_update_entity(hass, entity_id))
+    if delay:
+        await asyncio.sleep(delay)
+        device.device_state.id = "new"
+        device.device_state.show_title = "New"
+    await update
+    await hass.async_block_till_done()
+
+    assert seen == titles

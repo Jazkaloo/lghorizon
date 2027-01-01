@@ -206,9 +206,9 @@ data:
 response_variable: favorites
 ```
 
-The answer in `favorites["media_player.ziggo_beneden"]` has the name of the `profile` and its `channels`, each with an `id`, `name`, `channel_number` and `external_streaming`.
+The answer in `favorites["media_player.ziggo_beneden"]` has the name of the `profile` and its `channels`, each with an `id`, `name`, `channel_number` and `hidden`.
 
-This is the list of the box. An app of the provider on a tv can leave channels out, so its numbering can differ. `external_streaming` helps with that: it is `false` when the provider lists no external streaming (AirPlay, Google Cast) for the channel, and `null` when it does not say. At Ziggo it is `false` for the ESPN channels, which are missing from the Ziggo GO app on a tv.
+This is the list of the box. An app of the provider on a tv can leave channels out, so its numbering can differ. `hidden` helps with that: it is `true` for channels the provider marks as hidden. At Ziggo these are the ESPN channels, which are missing from the Ziggo GO app on a tv.
 
 ## Having issues?
 

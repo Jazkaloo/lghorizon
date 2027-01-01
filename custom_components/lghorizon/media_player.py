@@ -86,6 +86,8 @@ _LOGGER = logging.getLogger(__name__)
 EVENT_DETAIL_RETRY_INTERVAL = 600
 # How often the live picture of a channel is loaded again
 LIVE_IMAGE_INTERVAL = 30
+# How long to wait, in steps of 0.1 second, for the details of a new program
+MAX_DETAIL_STEPS = 10
 
 
 def _find_now_next(
@@ -617,14 +619,12 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         for channel_id in chosen.favorite_channels:
             if (ch := lineup.get(channel_id)) is None:
                 continue
-            streaming = ch.channel_json.get("externalStreamingProtocols")
             channels.append(
                 {
                     "id": ch.id,
                     "name": ch.title,
                     "channel_number": int(ch.channel_number),
-                    # None when the provider does not report it
-                    "external_streaming": None if streaming is None else bool(streaming),
+                    "hidden": bool(ch.channel_json.get("isHidden")),
                 }
             )
         return {"profile": chosen.name, "channels": channels}
@@ -733,6 +733,22 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                 self._current_event_detail = None
         else:
             self._current_event_detail = None
+        # The library clears the state before it fetches the details of a new
+        # program. Writing the state in between shows an empty player at every zap.
+        for _ in range(MAX_DETAIL_STEPS):
+            if not self._is_changing:
+                break
+            await asyncio.sleep(0.1)
+
+    @property
+    def _is_changing(self) -> bool:
+        """Return True if the box is on but it is not known yet what is playing."""
+        state = self._device.device_state
+        return (
+            state.state == LGHorizonRunningState.ONLINE_RUNNING
+            and state.id is None
+            and state.show_title is None
+        )
 
     async def _get_event_detail(self, event_id: str) -> LGHorizonEventDetail | None:
         """Fetch event detail with caching."""
