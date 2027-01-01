@@ -815,21 +815,6 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         """Send seek command."""
         await self._device.set_player_position(int(position * 1000))
 
-    def _channel_number_from_media_id(self, media_id: str) -> str | None:
-        """Return the channel number for a channel number or a channel id."""
-        channel = self._channels.get(media_id)
-        if channel is not None:
-            return str(channel.channel_number)
-        try:
-            cv.positive_int(media_id)
-        except vol.Invalid:
-            _LOGGER.error(
-                "Media ID %s is not a channel number or the id of a known channel",
-                media_id,
-            )
-            return None
-        return str(media_id)
-
     async def async_play_media(self, media_type, media_id, **kwargs):
         """Support changing a channel."""
         if media_type == MediaType.EPISODE:
@@ -837,15 +822,26 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         elif media_type == MediaType.APP:
             await self._device.set_channel(media_id)
         elif media_type == MediaType.CHANNEL:
-            channel_number = self._channel_number_from_media_id(media_id)
-            if channel_number is None:
+            # A known channel is tuned directly. Its digits would not do: with
+            # favorites active the box reads digits as a place in the favorites.
+            if (channel := self._channels.get(media_id)) is not None:
+                await self._device.set_channel_by_number(channel.channel_number)
+                return
+
+            try:
+                cv.positive_int(media_id)
+            except vol.Invalid:
+                _LOGGER.error(
+                    "Media ID %s is not a channel number or the id of a known channel",
+                    media_id,
+                )
                 return
 
             if self._device.device_state.source_type != LGHorizonSourceType.LINEAR:
                 await asyncio.sleep(1)
                 await self._device.send_key_to_box(MEDIA_KEY_TV)
 
-            for digit in channel_number:
+            for digit in str(media_id):
                 await self._device.send_key_to_box(digit)
 
         else:

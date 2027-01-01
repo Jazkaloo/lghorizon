@@ -50,6 +50,7 @@ def player(hass: HomeAssistant, mock_config_entry: MockConfigEntry):
     hass.data.setdefault(DOMAIN, {})[mock_config_entry.entry_id] = {}
     device = MagicMock()
     device.send_key_to_box = AsyncMock()
+    device.set_channel_by_number = AsyncMock()
     device.device_state.source_type = LGHorizonSourceType.LINEAR
     api = MagicMock()
     entity = LGHorizonMediaPlayer(device, api, hass, mock_config_entry)
@@ -130,22 +131,29 @@ async def test_recordings_folder_is_unchanged(player) -> None:
     assert folder.children == []
 
 
-@pytest.mark.parametrize(
-    ("media_id", "expected_keys"),
-    [
-        pytest.param("14", ["1", "4"], id="channel-number"),
-        pytest.param("NL_000401", ["4", "0", "1"], id="channel-id-of-a-duplicate-name"),
-        pytest.param("NL_000001", ["1"], id="channel-id"),
-    ],
-)
-async def test_play_channel_presses_the_digits_of_the_channel_number(
-    player, media_id: str, expected_keys: list[str]
-) -> None:
-    await player.async_play_media(MediaType.CHANNEL, media_id)
+async def test_play_channel_number_presses_its_digits(player) -> None:
+    await player.async_play_media(MediaType.CHANNEL, "14")
 
-    assert [c.args[0] for c in player._device.send_key_to_box.await_args_list] == (
-        expected_keys
-    )
+    keys = [c.args[0] for c in player._device.send_key_to_box.await_args_list]
+    assert keys == ["1", "4"]
+    player._device.set_channel_by_number.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "source_type", [LGHorizonSourceType.LINEAR, LGHorizonSourceType.NDVR]
+)
+async def test_play_channel_id_tunes_directly_without_digits(
+    player, source_type: LGHorizonSourceType
+) -> None:
+    """The box reads digits as a place in the favorites, so 401 is not channel 401."""
+    player._device.device_state.source_type = source_type
+
+    await player.async_play_media(MediaType.CHANNEL, "NL_000401")
+
+    player._device.set_channel_by_number.assert_awaited_once()
+    (number,) = player._device.set_channel_by_number.await_args.args
+    assert str(number) == "401"
+    player._device.send_key_to_box.assert_not_awaited()
 
 
 @pytest.mark.parametrize("media_id", ["NL_999999", "not-a-channel", "-3"])
@@ -156,6 +164,7 @@ async def test_play_unknown_channel_does_nothing_and_logs(
         await player.async_play_media(MediaType.CHANNEL, media_id)
 
     player._device.send_key_to_box.assert_not_awaited()
+    player._device.set_channel_by_number.assert_not_awaited()
     assert "not a channel number or the id of a known channel" in caplog.text
 
 
@@ -165,7 +174,7 @@ async def test_play_channel_switches_to_tv_first_when_not_watching_live_tv(
     player._device.device_state.source_type = LGHorizonSourceType.NDVR
 
     with patch("custom_components.lghorizon.media_player.asyncio.sleep", AsyncMock()):
-        await player.async_play_media(MediaType.CHANNEL, "NL_000002")
+        await player.async_play_media(MediaType.CHANNEL, "2")
 
     keys = [c.args[0] for c in player._device.send_key_to_box.await_args_list]
     assert keys == ["TV", "2"]
