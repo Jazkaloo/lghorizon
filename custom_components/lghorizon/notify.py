@@ -7,7 +7,13 @@ from lghorizon import (
     LGHorizonRunningState,
     LGHorizonUIStateType,
 )
-from .const import DOMAIN, API, CONF_INTERRUPT_APP, CONF_SELECTED_DEVICES
+from .const import (
+    API,
+    CONF_INTERRUPT_APP,
+    CONF_SELECTED_DEVICES,
+    DOMAIN,
+    entry_setting,
+)
 
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
@@ -43,7 +49,7 @@ class LGHorizonNotifyEntity(NotifyEntity):
     def __init__(self, box: LGHorizonDevice, config_entry: ConfigEntry) -> None:
         """Initialize a Notify entity."""
         self._box = box
-        self._interrupt_app = config_entry.data.get(CONF_INTERRUPT_APP, False)
+        self._interrupt_app = entry_setting(config_entry, CONF_INTERRUPT_APP, False)
         unique_id = f"{box.device_id}_notify"
         self._attr_unique_id = unique_id
         self._attr_supported_features = 0

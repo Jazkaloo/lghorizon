@@ -49,6 +49,7 @@ from .const import (
     CONF_INTERRUPT_APP,
     CONF_SELECTED_DEVICES,
     CONF_DEVICE_NAMES,
+    CHANNEL_SORTS,
 )
 
 
@@ -453,11 +454,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             for profile in self._profiles.values()
         ]
 
-        sort_selectors = [
-            "number",
-            "alpha",
-        ]
-
         channel_selectors = [
             SelectOptionDict(value=str(channel.channel_number), label=channel.title)
             for channel in self._channels.values()
@@ -472,7 +468,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ),
                 vol.Required(CONF_CHANNEL_SORT, default="number"): SelectSelector(
                     SelectSelectorConfig(
-                        options=sort_selectors,
+                        options=CHANNEL_SORTS,
                         translation_key="channel_sort",
                         mode=SelectSelectorMode.DROPDOWN,
                     ),

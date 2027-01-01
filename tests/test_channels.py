@@ -6,12 +6,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.components.media_player import MediaClass, MediaType
 from homeassistant.core import HomeAssistant
-from lghorizon import LGHorizonChannel, LGHorizonSourceType
+from lghorizon import LGHorizonChannel, LGHorizonProfile, LGHorizonSourceType
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon.const import (
     CONF_CHANNEL_SORT,
     CONF_EXCLUDED_CHANNELS,
+    CONF_PROFILE_ID,
     DOMAIN,
 )
 from custom_components.lghorizon.media_player import LGHorizonMediaPlayer
@@ -162,3 +163,67 @@ async def test_play_channel_switches_to_tv_first_when_not_watching_live_tv(
 
     keys = [c.args[0] for c in player._device.send_key_to_box.await_args_list]
     assert keys == ["TV", "2"]
+
+
+def set_profiles(player, favorites: dict[str, list[str]]) -> None:
+    player.api.get_profiles = AsyncMock(
+        return_value={
+            profile_id: LGHorizonProfile(
+                {"profileId": profile_id, "favoriteChannels": channels}
+            )
+            for profile_id, channels in favorites.items()
+        }
+    )
+
+
+async def test_source_list_follows_the_order_of_the_favorites(
+    hass: HomeAssistant, player, mock_config_entry: MockConfigEntry
+) -> None:
+    set_profiles(
+        player,
+        {
+            "profile-2": ["NL_000001"],
+            "profile-1": ["NL_000018", "NL_000002", "NL_000014", "NL_000001"],
+        },
+    )
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={CONF_CHANNEL_SORT: "favorites"}
+    )
+    await player._load_favorite_order()
+
+    assert player.source_list == ["ESPN", "NPO 2", "Ziggo Sport 1", "NPO 1"]
+    folder = await player.async_browse_media("channels", "channels")
+    assert [c.title for c in folder.children][:2] == ["18 · ESPN", "2 · NPO 2"]
+
+    # Another profile has its own order; channels outside it follow by number
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={CONF_CHANNEL_SORT: "favorites", CONF_PROFILE_ID: "profile-2"},
+    )
+    await player._load_favorite_order()
+    assert player.source_list == ["NPO 1", "NPO 2", "Ziggo Sport 1", "ESPN"]
+
+
+@pytest.mark.parametrize("favorites", [{}, {"profile-1": []}])
+async def test_profile_without_favorites_is_sorted_by_number(
+    hass: HomeAssistant, player, mock_config_entry: MockConfigEntry, favorites: dict
+) -> None:
+    set_profiles(player, favorites)
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={CONF_CHANNEL_SORT: "favorites"}
+    )
+    await player._load_favorite_order()
+
+    assert player.source_list == ["NPO 1", "NPO 2", "Ziggo Sport 1", "ESPN"]
+
+
+async def test_excluded_channels_can_be_changed_in_the_options(
+    hass: HomeAssistant, player, mock_config_entry: MockConfigEntry
+) -> None:
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={**mock_config_entry.data, CONF_EXCLUDED_CHANNELS: ["1"]},
+        options={CONF_EXCLUDED_CHANNELS: ["2"]},
+    )
+
+    assert player.source_list == ["NPO 1", "Ziggo Sport 1", "ESPN"]

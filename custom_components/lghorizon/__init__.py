@@ -21,6 +21,7 @@ from .const import (
     CONF_DEVICE_NAMES,
     DOMAIN,
     CONF_INTERRUPT_APP,
+    entry_setting,
 )
 
 PLATFORMS = ["media_player", "remote", "sensor", "notify"]
@@ -55,7 +56,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
         return False
 
     if config_entry.version < 3:
-        new_data[CONF_INTERRUPT_APP] = False
+        new_data.setdefault(CONF_INTERRUPT_APP, False)
 
     if config_entry.version < 2:
         # migrate key config
@@ -68,7 +69,7 @@ async def async_migrate_entry(hass, config_entry: ConfigEntry):
                 break
 
     hass.config_entries.async_update_entry(
-        config_entry, data=new_data, minor_version=1, version=2
+        config_entry, data=new_data, minor_version=1, version=3
     )
 
     _LOGGER.debug(
@@ -87,9 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if CONF_REFRESH_TOKEN in entry.data:
         refresh_token = entry.data[CONF_REFRESH_TOKEN]
 
-    profile_id = None
-    if CONF_PROFILE_ID in entry.data:
-        profile_id = entry.data[CONF_PROFILE_ID]
+    profile_id = entry_setting(entry, CONF_PROFILE_ID)
 
     websession = async_get_clientsession(hass)
 

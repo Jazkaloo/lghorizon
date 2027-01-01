@@ -1,5 +1,9 @@
 """Constants for the arrisdcx960 integration."""
 
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+
 DOMAIN = "lghorizon"
 API = "lghorizon_api"
 CONF_COUNTRY_CODE = "country_code"
@@ -13,12 +17,22 @@ CONF_INTERRUPT_APP = "interrupt_app"
 CONF_SELECTED_DEVICES = "selected_devices"
 CONF_DEVICE_NAMES = "device_names"
 
+SORT_NUMBER = "number"
+SORT_ALPHA = "alpha"
+SORT_FAVORITES = "favorites"
+CHANNEL_SORTS = [SORT_NUMBER, SORT_ALPHA, SORT_FAVORITES]
+
 
 RECORD = "record"
 REWIND = "rewind"
 FAST_FORWARD = "fast_forward"
 REMOTE_KEY_PRESS = "remote_key_press"
 SKIP_AD_BREAK = "skip_ad_break"
+
+
+def entry_setting(entry: ConfigEntry, key: str, default: Any = None) -> Any:
+    """Return a setting: the options when changed there, else the initial setup."""
+    return entry.options.get(key, entry.data.get(key, default))
 
 
 def signal_device_state(device_id: str) -> str:

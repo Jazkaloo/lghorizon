@@ -3,7 +3,6 @@
 import asyncio
 import datetime as dt
 import logging
-import random
 import time
 from typing import cast
 
@@ -32,7 +31,6 @@ from lghorizon import (
     LGHorizonApiUnauthorizedError,
     LGHorizonChannel,
     LGHorizonDevice,
-    LGHorizonEpg,
     LGHorizonEpgEvent,
     LGHorizonEventDetail,
     LGHorizonRecording,
@@ -56,6 +54,7 @@ from .const import (
     API,
     CONF_CHANNEL_SORT,
     CONF_EXCLUDED_CHANNELS,
+    CONF_PROFILE_ID,
     CONF_REMOTE_KEY,
     CONF_SELECTED_DEVICES,
     DOMAIN,
@@ -64,14 +63,20 @@ from .const import (
     REMOTE_KEY_PRESS,
     REWIND,
     SKIP_AD_BREAK,
+    SORT_FAVORITES,
+    SORT_NUMBER,
+    entry_setting,
     signal_device_state,
 )
+from .epg import EpgCache
 from .keys import resolve_remote_key
 
 _LOGGER = logging.getLogger(__name__)
 
-# Refresh the EPG cache every 2 hours (segments are 6h each)
-EPG_REFRESH_INTERVAL = 7200
+# Wait before asking again for the details of a program that could not be fetched
+EVENT_DETAIL_RETRY_INTERVAL = 600
+# How often the live picture of a channel is loaded again
+LIVE_IMAGE_INTERVAL = 30
 
 
 def _find_now_next(
@@ -183,6 +188,9 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
 
     _device: LGHorizonDevice
 
+    # Changes every update; recording it stores all attributes again each time.
+    _unrecorded_attributes = frozenset({"epg_now_progress"})
+
     def __init__(
         self,
         device: LGHorizonDevice,
@@ -196,6 +204,7 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         self.hass = hass
         self.entry = entry
         self._channels = {}
+        self._favorite_order: dict[str, int] = {}
         self._current_event_detail: LGHorizonEventDetail | None = None
         self._ad_break_checker: CALLBACK_TYPE | None = None
         self._ad_break_active: bool = False
@@ -296,9 +305,9 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             attrs["replay_supported"] = channel_id in replay_ids
 
         # EPG now/next
-        if self._epg and channel_id:
+        if channel_id:
             now_ts = time.time()
-            events = self._epg.get_channel_events(channel_id)
+            events = self._epg.events(channel_id)
             try:
                 current, next_prog = _find_now_next(events, now_ts)
             except (TypeError, ValueError):
@@ -354,9 +363,10 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         return attrs
 
     @property
-    def _epg(self) -> LGHorizonEpg | None:
+    def _epg(self) -> EpgCache:
         """Return the shared EPG cache."""
-        return self.hass.data[DOMAIN][self.entry.entry_id].get("epg")
+        store = self.hass.data[DOMAIN][self.entry.entry_id]
+        return store.setdefault("epg", EpgCache())
 
     @property
     def should_poll(self):
@@ -443,11 +453,15 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         if image_url is None:
             return None
 
-        if self._device.device_state.state == LGHorizonRunningState.ONLINE_RUNNING:
-            join_param = "?"
-            if join_param in image_url:
-                join_param = "&"
-            image_url = f"{image_url}{join_param}random={random.randrange(1000000)!s}"
+        # Only the picture of a live channel changes while watching.
+        if (
+            self._device.device_state.state == LGHorizonRunningState.ONLINE_RUNNING
+            and self._device.device_state.source_type
+            in (LGHorizonSourceType.LINEAR, LGHorizonSourceType.REVIEWBUFFER)
+        ):
+            join_param = "&" if "?" in image_url else "?"
+            moment = int(time.time() // LIVE_IMAGE_INTERVAL)
+            image_url = f"{image_url}{join_param}moment={moment}"
         return image_url
 
     @property
@@ -501,11 +515,8 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
 
     def _visible_channels(self) -> list[LGHorizonChannel]:
         """Return the channels that are not excluded, in the configured order."""
-        # Prefer runtime options (entry.options) over initial setup data (entry.data)
-        sort_mode = self.entry.options.get(
-            CONF_CHANNEL_SORT, self.entry.data.get(CONF_CHANNEL_SORT, "number")
-        )
-        excluded_channels = self.entry.data.get(CONF_EXCLUDED_CHANNELS) or []
+        sort_mode = entry_setting(self.entry, CONF_CHANNEL_SORT, SORT_NUMBER)
+        excluded_channels = entry_setting(self.entry, CONF_EXCLUDED_CHANNELS) or []
         # Use a set of strings so we can compare reliably to channel_number
         excluded_set = {str(ch) for ch in excluded_channels}
         channels = list(self._channels.values())
@@ -514,7 +525,17 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             channels = [
                 ch for ch in channels if str(ch.channel_number) not in excluded_set
             ]
-        if sort_mode == "number":
+        if sort_mode == SORT_FAVORITES and self._favorite_order:
+            last = len(self._favorite_order)
+            return sorted(
+                channels,
+                key=lambda ch: (
+                    self._favorite_order.get(ch.id, last),
+                    int(ch.channel_number),
+                ),
+            )
+        # A profile without favorites has no order of its own
+        if sort_mode in (SORT_NUMBER, SORT_FAVORITES):
             return sorted(channels, key=lambda ch: int(ch.channel_number))
         return sorted(channels, key=lambda ch: ch.title.lower())
 
@@ -544,8 +565,21 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
 
         await self._device.set_callback(state_callback)
         self._channels = await self.api.get_profile_channels()
-        await self._refresh_epg()
+        if entry_setting(self.entry, CONF_CHANNEL_SORT) == SORT_FAVORITES:
+            await self._load_favorite_order()
         await self._refresh_replay_channels()
+
+    async def _load_favorite_order(self) -> None:
+        """Read the order the user gave the favorite channels of the profile."""
+        profiles = await self.api.get_profiles()
+        # Same fallback as the library uses for the channels themselves
+        profile = profiles.get(
+            entry_setting(self.entry, CONF_PROFILE_ID)
+        ) or next(iter(profiles.values()), None)
+        favorites = profile.favorite_channels if profile else []
+        self._favorite_order = {
+            channel_id: position for position, channel_id in enumerate(favorites)
+        }
 
     async def async_will_remove_from_hass(self) -> None:
         """Clean up when entity is removed."""
@@ -619,28 +653,28 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             store["replay_channel_ids"] = set()
 
     async def _refresh_epg(self):
-        """Fetch or refresh the shared EPG cache if stale."""
-        store = self.hass.data[DOMAIN][self.entry.entry_id]
-        now = time.time()
-        if now - store.get("epg_fetched_at", 0) < EPG_REFRESH_INTERVAL:
-            return
+        """Refresh the shared EPG cache if stale."""
         try:
-            store["epg"] = await self.api.get_epg()
-            store["epg_fetched_at"] = now
-            _LOGGER.debug(
-                "EPG refreshed: %d channels loaded",
-                len(store["epg"].entries) if store["epg"] else 0,
-            )
+            await self._epg.async_refresh(self.api)
         except _FETCH_ERRORS:
             _LOGGER.warning("Failed to refresh EPG data", exc_info=True)
 
+    async def _refresh_epg_and_write_state(self) -> None:
+        """Refresh the guide and show it."""
+        await self._refresh_epg()
+        self.async_write_ha_state()
+
     async def async_update(self):
         """Update the box."""
-        await self._refresh_epg()
-        # Pre-fetch event detail for current program
         channel_id = self._device.device_state.channel_id
-        if self._epg and channel_id:
-            events = self._epg.get_channel_events(channel_id)
+        if channel_id and self._epg.is_due:
+            # In the background: a download must not hold up the state of the box
+            self.entry.async_create_background_task(
+                self.hass, self._refresh_epg_and_write_state(), "lghorizon epg"
+            )
+        # Pre-fetch event detail for current program
+        if channel_id:
+            events = self._epg.events(channel_id)
             try:
                 current, _ = _find_now_next(events, time.time())
             except (TypeError, ValueError):
@@ -655,17 +689,20 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
     async def _get_event_detail(self, event_id: str) -> LGHorizonEventDetail | None:
         """Fetch event detail with caching."""
         store = self.hass.data[DOMAIN][self.entry.entry_id]
+        # event id -> (detail, time until which it is valid)
         cache: dict = store.setdefault("event_detail_cache", {})
-        if event_id in cache:
-            return cache[event_id]
+        detail, valid_until = cache.get(event_id, (None, 0))
+        if time.time() < valid_until:
+            return detail
+        if len(cache) > 10:
+            cache.clear()
         try:
             detail = await self.api.get_event_detail(event_id)
-            if len(cache) > 10:
-                cache.clear()
-            cache[event_id] = detail
+            cache[event_id] = (detail, float("inf"))
             return detail
         except _FETCH_ERRORS:
             _LOGGER.warning("Failed to fetch event detail for %s", event_id, exc_info=True)
+            cache[event_id] = (None, time.time() + EVENT_DETAIL_RETRY_INTERVAL)
             return None
 
     async def async_turn_on(self):

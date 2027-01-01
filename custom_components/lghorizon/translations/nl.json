@@ -66,20 +66,25 @@
     "step": {
       "init": {
         "title": "LG Horizon - Instellingen",
-        "description": "Wijzig de instellingen voor je LG Horizon integratie.",
+        "description": "Wijzig de instellingen voor je LG Horizon integratie. Het profiel bepaalt welke favoriete kanalen en opnames Home Assistant toont. Het verandert niets op de mediabox zelf.",
         "data": {
+          "profile_id": "Profiel",
           "channel_sort": "Kanaalvolgorde",
           "excluded_channels": "Uitgesloten kanalen",
           "interrupt_app": "Toestaan dat een app gestopt wordt om notificaties te tonen. Zo nee, worden er tijdens een app geen notificaties getoond."
         }
       }
+    },
+    "abort": {
+      "cannot_connect": "Kan niet verbinden"
     }
   },
   "selector": {
     "channel_sort": {
       "options": {
         "alpha": "Alfabetisch",
-        "number": "Kanaalnummer"
+        "number": "Kanaalnummer",
+        "favorites": "Favorieten (eigen volgorde)"
       }
     }
   },

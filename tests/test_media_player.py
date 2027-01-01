@@ -4,10 +4,13 @@ import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from lghorizon import (
     LGHorizonApiConnectionError,
     LGHorizonApiUnauthorizedError,
+    LGHorizonRunningState,
+    LGHorizonSourceType,
 )
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -108,3 +111,38 @@ async def test_event_detail_is_cached(player) -> None:
     assert await entity._get_event_detail("event-1") == "detail"
 
     api.get_event_detail.assert_awaited_once()
+
+
+async def test_failed_event_detail_is_not_requested_every_update(
+    player, freezer: FrozenDateTimeFactory
+) -> None:
+    entity, _, api = player
+    api.get_event_detail = AsyncMock(side_effect=LGHorizonApiConnectionError("down"))
+
+    for _ in range(30):
+        await entity._get_event_detail("event-1")
+        freezer.tick(10)
+    api.get_event_detail.assert_awaited_once()
+
+    freezer.tick(600)
+    await entity._get_event_detail("event-1")
+    assert api.get_event_detail.await_count == 2
+
+
+async def test_only_the_live_picture_is_loaded_again(
+    player, freezer: FrozenDateTimeFactory
+) -> None:
+    entity, _, _ = player
+    state = entity._device.device_state
+    state.state = LGHorizonRunningState.ONLINE_RUNNING
+    state.image = "https://img.example.com/a?x=1"
+
+    state.source_type = LGHorizonSourceType.LINEAR
+    first = entity.media_image_url
+    assert first.startswith("https://img.example.com/a?x=1&")
+    assert entity.media_image_url == first
+    freezer.tick(31)
+    assert entity.media_image_url != first
+
+    state.source_type = LGHorizonSourceType.NDVR
+    assert entity.media_image_url == "https://img.example.com/a?x=1"

@@ -61,6 +61,16 @@ A media player component for Home Assistant that controls each LG Horizon Settop
 | Provider      | yes        | Your Provider           |
 | Refresh Token | not for NL | A JWT Token (see below) |
 
+### Options
+
+Click on the gear icon of the integration to change these settings afterwards:
+
+| Option            | Description                                                                                                                            |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Profile           | The profile whose favorite channels and recordings are shown. It does not change the active profile on the box                         |
+| Channel order     | By channel number, alphabetical, or in the order you gave the favorites of the profile. Reload the integration after changing that order |
+| Excluded channels | Channels that are left out of the source list                                                                                          |
+
 ## Fetching your refresh token
 
 For integrations other than Ziggo a password is not used, instead, you need to supply a refresh token so the integration can retrieve an access token to communicate with your provider. To get the refresh token you need to open the developer toolbar in your chromium based browser.

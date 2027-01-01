@@ -66,20 +66,25 @@
     "step": {
       "init": {
         "title": "LG Horizon - Settings",
-        "description": "Change the settings for your LG Horizon integration.",
+        "description": "Change the settings for your LG Horizon integration. The profile decides which favorite channels and recordings Home Assistant shows. It does not change anything on the box itself.",
         "data": {
+          "profile_id": "Profile",
           "channel_sort": "Channel sort order",
           "excluded_channels": "Excluded channels",
           "interrupt_app": "Allow app to be stopped to display notifications. If not, messages will not be shown when an app is running"
         }
       }
+    },
+    "abort": {
+      "cannot_connect": "Can't connect"
     }
   },
   "selector": {
     "channel_sort": {
       "options": {
         "alpha": "Alphabetical",
-        "number": "Channel number"
+        "number": "Channel number",
+        "favorites": "Favorites (your own order)"
       }
     }
   },
