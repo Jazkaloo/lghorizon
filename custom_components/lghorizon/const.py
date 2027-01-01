@@ -30,6 +30,14 @@ FAST_FORWARD = "fast_forward"
 REMOTE_KEY_PRESS = "remote_key_press"
 SKIP_AD_BREAK = "skip_ad_break"
 GET_FAVORITES = "get_favorites"
+GET_PROGRAMMES = "get_programmes"
+GET_PLANNED_RECORDINGS = "get_planned_recordings"
+PLAN_RECORDING = "plan_recording"
+CANCEL_RECORDING = "cancel_recording"
+CONF_CHANNEL = "channel"
+CONF_DATE = "date"
+CONF_PROGRAMME = "programme"
+CONF_SERIES = "series"
 
 
 def entry_setting(entry: ConfigEntry, key: str, default: Any = None) -> Any:

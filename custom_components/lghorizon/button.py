@@ -1,4 +1,4 @@
-"""Button to start the current programme from the beginning."""
+"""Buttons for the programme that is on now."""
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
@@ -16,6 +16,7 @@ from .horizon_lib import (
 )
 
 from .const import API, CONF_SELECTED_DEVICES, DOMAIN, signal_device_state
+from .planning import current_programme, plan_recording
 
 
 async def async_setup_entry(
@@ -24,38 +25,33 @@ async def async_setup_entry(
     """Add a button for every selected box, when the subscription has replay."""
     api: LGHorizonApi = hass.data[DOMAIN][entry.entry_id][API]
     channels = await api.get_profile_channels()
-    if not any(api.allows_start_over(channel) for channel in channels.values()):
-        return
+    start_over = any(api.allows_start_over(channel) for channel in channels.values())
     devices = await api.get_devices()
     selected_devices = entry.data.get(CONF_SELECTED_DEVICES, [])
-    async_add_entities(
-        LGHorizonStartOverButton(entry.entry_id, api, device, channels)
-        for device in devices.values()
-        if not selected_devices or device.device_id in selected_devices
-    )
+    buttons: list[LGHorizonButton] = []
+    for device in devices.values():
+        if selected_devices and device.device_id not in selected_devices:
+            continue
+        if start_over:
+            buttons.append(
+                LGHorizonStartOverButton(entry.entry_id, api, device, channels)
+            )
+        if api.has_recording:
+            buttons.append(LGHorizonRecordButton(api, device))
+    async_add_entities(buttons)
 
 
-class LGHorizonStartOverButton(ButtonEntity):
-    """Start what is on TV from the beginning."""
+class LGHorizonButton(ButtonEntity):
+    """A button that is available while the box is running."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "start_over"
-    _attr_icon = "mdi:skip-backward"
     _attr_should_poll = False
 
-    def __init__(
-        self,
-        entry_id: str,
-        api: LGHorizonApi,
-        device: LGHorizonDevice,
-        channels: dict[str, LGHorizonChannel],
-    ) -> None:
+    def __init__(self, api: LGHorizonApi, device: LGHorizonDevice) -> None:
         """Init the button."""
-        self._entry_id = entry_id
         self._api = api
         self._device = device
-        self._channels = channels
-        self._attr_unique_id = f"{device.device_id}_start_over"
+        self._attr_unique_id = f"{device.device_id}_{self._attr_translation_key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, device.device_id)},
             name=device.device_friendly_name,
@@ -77,6 +73,37 @@ class LGHorizonStartOverButton(ButtonEntity):
                 self.async_write_ha_state,
             )
         )
+
+
+class LGHorizonRecordButton(LGHorizonButton):
+    """Record the programme that is live on the box, without a question on TV."""
+
+    _attr_translation_key = "record"
+    _attr_icon = "mdi:record-rec"
+
+    async def async_press(self) -> None:
+        """Plan the recording in the cloud."""
+        channel_id, event_id = current_programme(self._device)
+        await plan_recording(self._api, channel_id, event_id, series=False)
+
+
+class LGHorizonStartOverButton(LGHorizonButton):
+    """Start what is on TV from the beginning."""
+
+    _attr_translation_key = "start_over"
+    _attr_icon = "mdi:skip-backward"
+
+    def __init__(
+        self,
+        entry_id: str,
+        api: LGHorizonApi,
+        device: LGHorizonDevice,
+        channels: dict[str, LGHorizonChannel],
+    ) -> None:
+        """Init the button."""
+        super().__init__(api, device)
+        self._entry_id = entry_id
+        self._channels = channels
 
     def _guide_allows(self, channel_id: str, event_id: str) -> bool:
         """Return False if the guide says that this cannot be started over."""

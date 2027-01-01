@@ -260,6 +260,7 @@ async def test_button_is_only_added_with_replay(
     )
     mock_api.get_profile_channels = AsyncMock(return_value={"NL_1": channel(1, "NPO 1")})
     mock_api.allows_start_over = MagicMock(return_value=has_replay)
+    mock_api.has_recording = False
     mock_config_entry.add_to_hass(hass)
     with patch("custom_components.lghorizon.PLATFORMS", ["button"]):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)

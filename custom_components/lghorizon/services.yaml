@@ -107,3 +107,52 @@ get_favorites:
       example: "Kids"
       selector:
         text:
+
+get_programmes:
+  target:
+    entity:
+      integration: lghorizon
+      domain: media_player
+  fields:
+    channel:
+      required: true
+      example: "NPO 1"
+      selector:
+        text:
+    date:
+      example: "2027-01-02"
+      selector:
+        date:
+
+get_planned_recordings:
+  target:
+    entity:
+      integration: lghorizon
+      domain: media_player
+
+plan_recording:
+  target:
+    entity:
+      integration: lghorizon
+      domain: media_player
+  fields:
+    programme:
+      example: "NL_000001_019401|crid:~~2F~~2Fgn.tv..."
+      selector:
+        text:
+    series:
+      default: false
+      selector:
+        boolean:
+
+cancel_recording:
+  target:
+    entity:
+      integration: lghorizon
+      domain: media_player
+  fields:
+    programme:
+      required: true
+      example: "NL_000001_019401|crid:~~2F~~2Fgn.tv..."
+      selector:
+        text:

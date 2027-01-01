@@ -158,6 +158,18 @@ When your subscription has it, "Browse media" has a folder "Terugkijken" with yo
 
 The button "Start over" starts the programme, replay or recording that is on now from the beginning. It is not added when your subscription does not allow this.
 
+## Plan recordings
+
+With a subscription that has cloud recordings you can plan them without the box and without a question on TV:
+
+- The button "Record" records the programme that is live on the box.
+- `lghorizon.get_programmes` returns the programmes of a channel on a day, each with an id.
+- `lghorizon.plan_recording` records a programme by its id, or the whole series with `series: true`.
+- `lghorizon.get_planned_recordings` returns what is planned.
+- `lghorizon.cancel_recording` cancels a recording that did not start yet. It refuses anything that is already recorded or being recorded.
+
+The older `lghorizon.record` presses the record key, so the box asks for a confirmation on TV.
+
 ## Custom services
 
 This service can be called to start a recording. Note that this shows a pop-up on screen and confirmation is required.

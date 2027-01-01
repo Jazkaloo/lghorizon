@@ -174,12 +174,57 @@
           "description": "Naam van het profiel. Leeg is het profiel dat in de integratie is ingesteld."
         }
       }
+    },
+    "get_programmes": {
+      "name": "Programma's ophalen",
+      "description": "Geeft de programma's van een zender op een dag terug.",
+      "fields": {
+        "channel": {
+          "name": "Zender",
+          "description": "Naam of id van de zender."
+        },
+        "date": {
+          "name": "Datum",
+          "description": "Leeg is vandaag."
+        }
+      }
+    },
+    "get_planned_recordings": {
+      "name": "Geplande opnames ophalen",
+      "description": "Geeft terug wat er opgenomen gaat worden. Een serie is één regel."
+    },
+    "plan_recording": {
+      "name": "Opname plannen",
+      "description": "Neemt een programma op in de cloud, zonder vraag op de tv.",
+      "fields": {
+        "programme": {
+          "name": "Programma",
+          "description": "Het id uit \"Programma's ophalen\". Leeg is het programma dat live op de box staat."
+        },
+        "series": {
+          "name": "Hele serie",
+          "description": "Neem elke aflevering op deze zender op."
+        }
+      }
+    },
+    "cancel_recording": {
+      "name": "Geplande opname annuleren",
+      "description": "Annuleert een opname die nog niet begonnen is. Verwijdert nooit iets dat al is opgenomen.",
+      "fields": {
+        "programme": {
+          "name": "Programma",
+          "description": "Het id uit \"Programma's ophalen\"."
+        }
+      }
     }
   },
   "entity": {
     "button": {
       "start_over": {
         "name": "Vanaf het begin"
+      },
+      "record": {
+        "name": "Opnemen"
       }
     }
   }

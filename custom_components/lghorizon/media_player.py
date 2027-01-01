@@ -27,7 +27,7 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -59,6 +59,14 @@ from .horizon_lib import (
 )
 
 from .const import (
+    CANCEL_RECORDING,
+    CONF_CHANNEL,
+    CONF_DATE,
+    CONF_PROGRAMME,
+    CONF_SERIES,
+    GET_PLANNED_RECORDINGS,
+    GET_PROGRAMMES,
+    PLAN_RECORDING,
     API,
     CONF_CHANNEL_SORT,
     CONF_EXCLUDED_CHANNELS,
@@ -90,6 +98,12 @@ from .replay import (
     browse_days,
     browse_programmes,
     replay_channels,
+)
+from .planning import (
+    cancel_recording,
+    current_programme,
+    plan_recording,
+    split_programme,
 )
 from .recordings import episode_title, resume_position, single_title
 
@@ -200,6 +214,40 @@ async def async_setup_entry(
         "async_get_favorites",
         supports_response=SupportsResponse.ONLY,
     )
+    platform.async_register_entity_service(
+        GET_PROGRAMMES,
+        cv.make_entity_service_schema(
+            {
+                vol.Required(CONF_CHANNEL): cv.string,
+                vol.Optional(CONF_DATE): cv.date,
+            }
+        ),
+        "async_get_programmes",
+        supports_response=SupportsResponse.ONLY,
+    )
+    platform.async_register_entity_service(
+        GET_PLANNED_RECORDINGS,
+        default_service_schema,
+        "async_get_planned_recordings",
+        supports_response=SupportsResponse.ONLY,
+    )
+    platform.async_register_entity_service(
+        PLAN_RECORDING,
+        cv.make_entity_service_schema(
+            {
+                vol.Optional(CONF_PROGRAMME): cv.string,
+                vol.Optional(CONF_SERIES, default=False): cv.boolean,
+            }
+        ),
+        "async_plan_recording",
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    platform.async_register_entity_service(
+        CANCEL_RECORDING,
+        cv.make_entity_service_schema({vol.Required(CONF_PROGRAMME): cv.string}),
+        "async_cancel_recording",
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
 
 # Optional data (replay channels, EPG, event details) is fetched on a best-effort
@@ -211,6 +259,13 @@ _FETCH_ERRORS = (
     TypeError,
     ValueError,
 )
+
+
+def _local_time(timestamp: float | None) -> str | None:
+    """Return a time of the guide in the time zone of the user."""
+    if timestamp is None:
+        return None
+    return dt_util.as_local(dt_util.utc_from_timestamp(timestamp)).isoformat()
 
 
 class LGHorizonMediaPlayer(MediaPlayerEntity):
@@ -642,6 +697,90 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             )
         return {"profile": chosen.name, "channels": channels}
 
+    @property
+    def _day_guide(self) -> ReplayGuide:
+        """Return the guide per day, shared by all boxes."""
+        store = self.hass.data[DOMAIN][self.entry.entry_id]
+        return store.setdefault("replay_guide", ReplayGuide(self.api))
+
+    async def async_get_programmes(
+        self, channel: str, date: dt.date | None = None
+    ) -> ServiceResponse:
+        """Return the programmes of a channel on a day, by default today."""
+        found = self._channels.get(channel) or next(
+            (
+                ch
+                for ch in self._visible_channels()
+                if ch.title.casefold() == channel.casefold()
+            ),
+            None,
+        )
+        if found is None:
+            raise ServiceValidationError(f"Unknown channel {channel}")
+        now = dt_util.utcnow()
+        day = date or dt_util.as_local(now).date()
+        try:
+            programmes = await self._day_guide.programmes(
+                found.id,
+                dt_util.start_of_local_day(day),
+                dt_util.start_of_local_day(day + dt.timedelta(days=1)),
+            )
+        except BrowseError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {
+            "channel": found.title,
+            "date": day.isoformat(),
+            "programmes": [
+                {
+                    "programme": f"{found.id}|{event.event_id}",
+                    "title": event.title,
+                    "episode": event.episode_name,
+                    "start": _local_time(event.start_time),
+                    "end": _local_time(event.end_time),
+                    "ended": bool(
+                        event.end_time and event.end_time <= now.timestamp()
+                    ),
+                }
+                for event in programmes
+            ],
+        }
+
+    async def async_get_planned_recordings(self) -> ServiceResponse:
+        """Return the planned recordings; a series is one item."""
+        try:
+            planned = await self.api.get_planned_recordings()
+        except (LGHorizonApiError, LGHorizonApiUnauthorizedError) as err:
+            raise HomeAssistantError(str(err)) from err
+        recordings = []
+        for recording in planned.recordings:
+            payload = recording.recording_payload
+            single = recording.type == LGHorizonRecordingType.SINGLE
+            recordings.append(
+                {
+                    "programme": f"{payload.get('channelId')}|{recording.id}",
+                    "title": recording.title,
+                    "series": not single,
+                    "episodes": payload.get("noOfEpisodes"),
+                    "start": payload.get("startTime"),
+                }
+            )
+        return {"recordings": recordings}
+
+    async def async_plan_recording(
+        self, programme: str | None = None, series: bool = False
+    ) -> ServiceResponse:
+        """Record a programme, by default the one that is live on the box."""
+        channel_id, event_id = (
+            split_programme(programme)
+            if programme
+            else current_programme(self._device)
+        )
+        return await plan_recording(self.api, channel_id, event_id, series)
+
+    async def async_cancel_recording(self, programme: str) -> ServiceResponse:
+        """Cancel a planned recording."""
+        return await cancel_recording(self.api, split_programme(programme)[1])
+
     async def async_will_remove_from_hass(self) -> None:
         """Clean up when entity is removed."""
         self._stop_ad_break_checker()
@@ -723,7 +862,9 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
     async def _refresh_epg_and_write_state(self) -> None:
         """Refresh the guide and show it."""
         await self._refresh_epg()
-        self.async_write_ha_state()
+        # A fast guide can be there before the entity is added
+        if self.entity_id is not None:
+            self.async_write_ha_state()
 
     async def async_update(self):
         """Update the box."""
@@ -917,11 +1058,8 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
                 raise BrowseError(f"Unknown channel {channel_id}")
             if media_content_type == REPLAY_CHANNEL:
                 return browse_days(self.api, channel)
-            guide = self.hass.data[DOMAIN][self.entry.entry_id].setdefault(
-                "replay_guide", ReplayGuide(self.api)
-            )
             return await browse_programmes(
-                self.api, guide, channel, dt.date.fromisoformat(day)
+                self.api, self._day_guide, channel, dt.date.fromisoformat(day)
             )
         if media_content_type == "channels":
             return BrowseMedia(

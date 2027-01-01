@@ -174,12 +174,57 @@
           "description": "Name of the profile. Leave empty for the profile set in the integration."
         }
       }
+    },
+    "get_programmes": {
+      "name": "Get programmes",
+      "description": "Returns the programmes of a channel on a day.",
+      "fields": {
+        "channel": {
+          "name": "Channel",
+          "description": "Name or id of the channel."
+        },
+        "date": {
+          "name": "Date",
+          "description": "Empty is today."
+        }
+      }
+    },
+    "get_planned_recordings": {
+      "name": "Get planned recordings",
+      "description": "Returns what is planned to be recorded. A series is one item."
+    },
+    "plan_recording": {
+      "name": "Plan a recording",
+      "description": "Records a programme in the cloud, without a question on TV.",
+      "fields": {
+        "programme": {
+          "name": "Programme",
+          "description": "The id from \"Get programmes\". Empty is the programme that is live on the box."
+        },
+        "series": {
+          "name": "Whole series",
+          "description": "Record every episode on this channel."
+        }
+      }
+    },
+    "cancel_recording": {
+      "name": "Cancel a planned recording",
+      "description": "Cancels a recording that did not start yet. It never deletes what was recorded.",
+      "fields": {
+        "programme": {
+          "name": "Programme",
+          "description": "The id from \"Get programmes\"."
+        }
+      }
     }
   },
   "entity": {
     "button": {
       "start_over": {
         "name": "Start over"
+      },
+      "record": {
+        "name": "Record"
       }
     }
   }
