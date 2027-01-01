@@ -193,6 +193,17 @@ data:
   delay_secs: 1
 ```
 
+This action returns the favorite channels of the profile, in the order you gave them. It does not contact the provider. Reload the integration after changing your favorites.
+
+```yaml
+action: lghorizon.get_favorites
+target:
+  entity_id: media_player.ziggo_beneden
+response_variable: favorites
+```
+
+Every channel in `favorites["media_player.ziggo_beneden"].channels` has an `id`, `name`, `channel_number` and `external_streaming`. The last one is `false` when the provider lists no external streaming (AirPlay, Google Cast) for the channel, and `null` when it does not say. At Ziggo, `false` matches the ESPN channels, which are missing from the Ziggo GO app on a tv.
+
 ## Having issues?
 
 Please enable debug logging an create an issue on GitHub.

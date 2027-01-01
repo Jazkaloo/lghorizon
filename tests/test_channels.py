@@ -259,3 +259,39 @@ async def test_favorites_order_is_only_used_when_chosen(
         if sort == "alpha"
         else ["NPO 1", "NPO 2", "Ziggo Sport 1", "ESPN"]
     )
+
+
+async def test_get_favorites_returns_the_order_and_streaming_of_the_favorites(
+    player,
+) -> None:
+    """Channels that left the lineup are skipped; unknown streaming stays unknown."""
+    streaming = {"NL_000001": {"linear": ["AirPlay"]}, "NL_000018": {}}
+    for channel_id, protocols in streaming.items():
+        channel = player._channels[channel_id]
+        player._channels[channel_id] = LGHorizonChannel(
+            channel.channel_json | {"externalStreamingProtocols": protocols}
+        )
+    set_profiles(
+        player, {"profile-1": ["NL_000018", "NL_999999", "NL_000002", "NL_000001"]}
+    )
+
+    response = await player.async_get_favorites()
+
+    assert response["channels"][0] == {
+        "id": "NL_000018",
+        "name": "ESPN",
+        "channel_number": 18,
+        "external_streaming": False,
+    }
+    assert [(c["name"], c["external_streaming"]) for c in response["channels"]] == [
+        ("ESPN", False),
+        ("NPO 2", None),
+        ("NPO 1", True),
+    ]
+
+
+@pytest.mark.parametrize("favorites", [{}, {"profile-1": []}])
+async def test_get_favorites_without_favorites_is_empty(player, favorites) -> None:
+    set_profiles(player, favorites)
+
+    assert await player.async_get_favorites() == {"channels": []}

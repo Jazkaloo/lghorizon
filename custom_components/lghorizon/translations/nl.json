@@ -160,6 +160,16 @@
           "description": "Entiteit ID van je mediabox."
         }
       }
+    },
+    "get_favorites": {
+      "name": "Favorieten ophalen",
+      "description": "Geeft de favoriete zenders van het profiel terug, in je eigen volgorde.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity Id",
+          "description": "Entiteit ID van je mediabox."
+        }
+      }
     }
   }
 }

@@ -20,7 +20,12 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    HomeAssistant,
+    ServiceResponse,
+    SupportsResponse,
+)
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -59,6 +64,7 @@ from .const import (
     CONF_SELECTED_DEVICES,
     DOMAIN,
     FAST_FORWARD,
+    GET_FAVORITES,
     RECORD,
     REMOTE_KEY_PRESS,
     REWIND,
@@ -169,6 +175,12 @@ async def async_setup_entry(
         SKIP_AD_BREAK,
         default_service_schema,
         handle_default_services,
+    )
+    platform.async_register_entity_service(
+        GET_FAVORITES,
+        default_service_schema,
+        "async_get_favorites",
+        supports_response=SupportsResponse.ONLY,
     )
 
 
@@ -569,17 +581,39 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
             await self._load_favorite_order()
         await self._refresh_replay_channels()
 
-    async def _load_favorite_order(self) -> None:
-        """Read the order the user gave the favorite channels of the profile."""
+    async def _favorites(self) -> list[str]:
+        """Return the favorite channel ids of the profile, in the user's order."""
         profiles = await self.api.get_profiles()
         # Same fallback as the library uses for the channels themselves
         profile = profiles.get(
             entry_setting(self.entry, CONF_PROFILE_ID)
         ) or next(iter(profiles.values()), None)
-        favorites = profile.favorite_channels if profile else []
+        return profile.favorite_channels if profile else []
+
+    async def _load_favorite_order(self) -> None:
+        """Remember the position of every favorite, for sorting."""
         self._favorite_order = {
-            channel_id: position for position, channel_id in enumerate(favorites)
+            channel_id: position
+            for position, channel_id in enumerate(await self._favorites())
         }
+
+    async def async_get_favorites(self) -> ServiceResponse:
+        """Return the favorites; read from memory, without a call to the provider."""
+        channels = []
+        for channel_id in await self._favorites():
+            if (ch := self._channels.get(channel_id)) is None:
+                continue
+            streaming = ch.channel_json.get("externalStreamingProtocols")
+            channels.append(
+                {
+                    "id": ch.id,
+                    "name": ch.title,
+                    "channel_number": int(ch.channel_number),
+                    # None when the provider does not report it
+                    "external_streaming": None if streaming is None else bool(streaming),
+                }
+            )
+        return {"channels": channels}
 
     async def async_will_remove_from_hass(self) -> None:
         """Clean up when entity is removed."""

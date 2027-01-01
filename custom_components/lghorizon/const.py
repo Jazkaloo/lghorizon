@@ -28,6 +28,7 @@ REWIND = "rewind"
 FAST_FORWARD = "fast_forward"
 REMOTE_KEY_PRESS = "remote_key_press"
 SKIP_AD_BREAK = "skip_ad_break"
+GET_FAVORITES = "get_favorites"
 
 
 def entry_setting(entry: ConfigEntry, key: str, default: Any = None) -> Any:

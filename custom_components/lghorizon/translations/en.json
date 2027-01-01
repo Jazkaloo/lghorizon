@@ -160,6 +160,16 @@
           "description": "Id of your media box."
         }
       }
+    },
+    "get_favorites": {
+      "name": "Get favorites",
+      "description": "Returns the favorite channels of the profile, in your own order.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity Id",
+          "description": "Id of your media box."
+        }
+      }
     }
   }
 }

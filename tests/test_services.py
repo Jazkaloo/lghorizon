@@ -166,3 +166,22 @@ def test_remote_key_selector_lists_every_key_of_the_library() -> None:
         "options"
     ]
     assert sorted(options) == sorted(REMOTE_KEYS.values())
+
+
+async def test_get_favorites_is_an_action_with_a_response(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, two_apis
+) -> None:
+    _, _, apis = two_apis
+    apis[0].get_profiles = AsyncMock(return_value={})
+    entity_id = await set_up(hass, mock_config_entry)
+    apis[0].get_profiles.assert_not_called()
+
+    response = await hass.services.async_call(
+        "lghorizon",
+        "get_favorites",
+        {"entity_id": entity_id},
+        blocking=True,
+        return_response=True,
+    )
+
+    assert response == {entity_id: {"channels": []}}

@@ -94,3 +94,12 @@ skip_ad_break:
   fields:
     entity_id:
       example: "media_player.tv_box_livingroom"
+
+get_favorites:
+  target:
+    entity:
+      integration: lghorizon
+      domain: media_player
+  fields:
+    entity_id:
+      example: "media_player.tv_box_livingroom"
