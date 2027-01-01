@@ -848,7 +848,12 @@ class LGHorizonMediaPlayer(MediaPlayerEntity):
         if media_type == MediaType.EPISODE:
             await self._play_recording(media_id)
         elif media_type == REPLAY:
-            await self._device.play_replay(media_id)
+            channel_id, _, event_id = media_id.partition("|")
+            if not event_id:
+                raise ServiceValidationError(
+                    "Use the id of the channel and the programme: channel|programme"
+                )
+            await self._device.play_replay(event_id, channel_id)
         elif media_type == MediaType.APP:
             await self._device.set_channel(media_id)
         elif media_type == MediaType.CHANNEL:

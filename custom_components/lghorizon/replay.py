@@ -85,7 +85,6 @@ class ReplayGuide:
                 for event in found.values()
                 if event.event_id
                 and event.start_time is not None
-                and not event.is_placeholder
                 and start.timestamp() <= event.start_time < end.timestamp()
             ),
             key=lambda event: event.start_time,
@@ -194,7 +193,8 @@ async def browse_programmes(
                 title=title,
                 media_class=MediaClass.EPISODE,
                 media_content_type=REPLAY,
-                media_content_id=event.event_id,
+                # The box needs the channel as well
+                media_content_id=f"{channel.id}|{event.event_id}",
                 can_play=True,
                 can_expand=False,
             )

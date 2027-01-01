@@ -83,14 +83,14 @@ class LGHorizonStartOverButton(ButtonEntity):
             case LGHorizonSourceType.NDVR if state.id:
                 await self._device.play_recording(state.id)
                 return
-            case LGHorizonSourceType.REPLAY if state.id:
-                await self._device.play_replay(state.id)
+            case LGHorizonSourceType.REPLAY if state.id and state.channel_id:
+                await self._device.play_replay(state.id, state.channel_id)
                 return
             case LGHorizonSourceType.LINEAR | LGHorizonSourceType.REVIEWBUFFER if (
                 state.id
             ):
                 channel = self._channels.get(state.channel_id)
                 if channel is not None and self._api.allows_start_over(channel):
-                    await self._device.play_replay(state.id)
+                    await self._device.play_replay(state.id, state.channel_id)
                     return
         raise ServiceValidationError("This programme cannot be started over")

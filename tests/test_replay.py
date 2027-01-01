@@ -115,7 +115,7 @@ async def test_yesterday_is_a_whole_local_day(player) -> None:
     assert len(folder.children) == 24
     assert folder.children[0].title == "00:00 Show 3023"
     assert folder.children[-1].title == "23:00 Show 3122"
-    assert folder.children[-1].media_content_id == "event-3122"
+    assert folder.children[-1].media_content_id == "NL_1|event-3122"
     assert folder.children[-1].media_content_type == "replay"
     assert player.api.get_epg_segment.await_count == 5
 
@@ -193,9 +193,16 @@ async def test_unknown_channel_is_an_error(player) -> None:
 
 
 async def test_play(player) -> None:
-    await player.async_play_media("replay", "event-3122")
+    await player.async_play_media("replay", "NL_1|event-3122")
 
-    player._device.play_replay.assert_awaited_once_with("event-3122")
+    player._device.play_replay.assert_awaited_once_with("event-3122", "NL_1")
+
+
+async def test_play_needs_the_channel(player) -> None:
+    with pytest.raises(ServiceValidationError):
+        await player.async_play_media("replay", "event-3122")
+
+    player._device.play_replay.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -225,7 +232,9 @@ async def test_start_over(
         with pytest.raises(ServiceValidationError):
             await button.async_press()
 
-    assert device.play_replay.await_args_list == ([(("event-1",),)] if replay else [])
+    assert device.play_replay.await_args_list == (
+        [(("event-1", "NL_1"),)] if replay else []
+    )
     assert device.play_recording.await_args_list == (
         [(("event-1",),)] if recording else []
     )

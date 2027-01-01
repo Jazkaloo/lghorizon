@@ -152,6 +152,12 @@ A number is sent to the box as key presses, just like on the remote control. Whe
 
 "Browse media" shows your recordings. A planned recording has its date and time in front and cannot be played yet. An episode without a real number gets its broadcast date. A recording that you watched partly continues where you stopped, also when you stopped on another device; a finished one starts at the beginning.
 
+## Watch programmes that were on TV
+
+When your subscription has it, "Browse media" has a folder "Terugkijken" with your channels, the days that are still available and the programmes of a day. The guide of a day is downloaded when you open it.
+
+The button "Start over" starts the programme, replay or recording that is on now from the beginning. It is not added when your subscription does not allow this.
+
 ## Custom services
 
 This service can be called to start a recording. Note that this shows a pop-up on screen and confirmation is required.
