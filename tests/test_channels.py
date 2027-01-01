@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.components.media_player import MediaClass, MediaType
 from homeassistant.core import HomeAssistant
-from lghorizon import LGHorizonChannel, LGHorizonProfile, LGHorizonSourceType
+from lghorizon import (
+    COUNTRY_SETTINGS,
+    LGHorizonChannel,
+    LGHorizonProfile,
+    LGHorizonSourceType,
+)
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon.const import (
@@ -227,3 +232,30 @@ async def test_excluded_channels_can_be_changed_in_the_options(
     )
 
     assert player.source_list == ["NPO 1", "Ziggo Sport 1", "ESPN"]
+
+
+@pytest.mark.parametrize("country", list(COUNTRY_SETTINGS))
+@pytest.mark.parametrize("sort", [None, "number", "alpha"])
+async def test_favorites_order_is_only_used_when_chosen(
+    hass: HomeAssistant, country: str, sort: str | None
+) -> None:
+    """Existing users of every provider keep their order, without extra calls."""
+    data = {"country_code": country, CONF_PROFILE_ID: "profile-1"}
+    entry = MockConfigEntry(
+        domain=DOMAIN, data=data | ({CONF_CHANNEL_SORT: sort} if sort else {})
+    )
+    entry.add_to_hass(hass)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"replay_channel_ids": set()}
+    api = MagicMock()
+    api.get_profile_channels = AsyncMock(return_value={ch.id: ch for ch in LINEUP})
+    device = MagicMock(set_callback=AsyncMock())
+    entity = LGHorizonMediaPlayer(device, api, hass, entry)
+
+    await entity.async_added_to_hass()
+
+    api.get_profiles.assert_not_called()
+    assert entity.source_list == (
+        ["ESPN", "NPO 1", "NPO 2", "Ziggo Sport 1"]
+        if sort == "alpha"
+        else ["NPO 1", "NPO 2", "Ziggo Sport 1", "ESPN"]
+    )

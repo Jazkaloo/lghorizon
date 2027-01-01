@@ -74,8 +74,9 @@ class OptionsFlowHandler(OptionsFlowWithReload):
             if str(number) in channels
         ]
 
-        OPTIONS_SCHEMA = vol.Schema(
-            {
+        profile_field = {}
+        if profiles:
+            profile_field = {
                 vol.Required(CONF_PROFILE_ID, default=profile_id): SelectSelector(
                     SelectSelectorConfig(
                         options=[
@@ -84,7 +85,12 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                         ],
                         mode=SelectSelectorMode.DROPDOWN,
                     ),
-                ),
+                )
+            }
+
+        OPTIONS_SCHEMA = vol.Schema(
+            {
+                **profile_field,
                 vol.Required(
                     CONF_CHANNEL_SORT,
                     default=entry_setting(entry, CONF_CHANNEL_SORT, SORT_NUMBER),
@@ -155,7 +161,8 @@ class OptionsFlowHandler(OptionsFlowWithReload):
         """Read the profiles, and the channels of all of them together."""
         profiles = await api.get_profiles()
         channels: dict[str, str] = {}
-        for profile_id in profiles:
+        # Without profiles the library returns all channels of the account
+        for profile_id in profiles or [None]:
             for channel in (await api.get_profile_channels(profile_id)).values():
                 channels[str(channel.channel_number)] = channel.title
         return profiles, dict(sorted(channels.items(), key=lambda ch: int(ch[0])))

@@ -5,7 +5,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from lghorizon import LGHorizonApiConnectionError, LGHorizonChannel, LGHorizonProfile
+from lghorizon import (
+    COUNTRY_SETTINGS,
+    LGHorizonApiConnectionError,
+    LGHorizonChannel,
+    LGHorizonProfile,
+)
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lghorizon import async_migrate_entry
@@ -128,3 +133,47 @@ async def test_migration_runs_once_and_keeps_the_setting(hass: HomeAssistant) ->
     assert await async_migrate_entry(hass, entry)
     assert entry.version == ConfigFlow.VERSION
     assert entry.data[CONF_INTERRUPT_APP] is True
+
+
+async def test_options_without_profiles_still_show_the_other_settings(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, api: MagicMock
+) -> None:
+    api.get_profiles.return_value = {}
+    api.get_profile_channels = AsyncMock(return_value=CHANNELS["profile-1"])
+    mock_config_entry.add_to_hass(hass)
+    hass.data[DOMAIN] = {mock_config_entry.entry_id: {API: api}}
+
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    assert CONF_PROFILE_ID not in defaults(result)
+
+    choice = {
+        CONF_CHANNEL_SORT: "alpha",
+        CONF_EXCLUDED_CHANNELS: ["4"],
+        CONF_INTERRUPT_APP: False,
+    }
+    with patch.object(hass.config_entries, "async_schedule_reload"):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], choice
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("country", list(COUNTRY_SETTINGS))
+async def test_new_refresh_token_is_saved_when_options_log_in(
+    hass: HomeAssistant, api: MagicMock, country: str
+) -> None:
+    """Most providers only have a refresh token; the old one may stop working."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={"username": "u", "country_code": country, "refresh_token": "old"},
+    )
+    entry.add_to_hass(hass)
+    with patch(FLOW_API, return_value=api) as login:
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+
+    auth = login.call_args.args[0]
+    assert auth.country_code == country
+    auth.token_refresh_callback("new")
+    assert entry.data["refresh_token"] == "new"

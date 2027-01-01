@@ -140,3 +140,32 @@ async def test_number_of_downloads_per_day(freezer: FrozenDateTimeFactory) -> No
             await cache.async_refresh(api)
 
     assert api.get_epg.await_count <= 5
+
+
+async def test_guide_that_is_never_complete_is_asked_less_often(
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """For example a language for which the provider has no guide."""
+    freezer.move_to("2027-01-01 00:00:00+00:00")
+    api, cache = make_api(return_value=LGHorizonEpg([])), EpgCache()
+    for _ in range(17 * 6):
+        if cache.is_due:
+            await cache.async_refresh(api)
+        freezer.tick(600)
+
+    # every two hours at most, after a few quicker tries
+    assert api.get_epg.await_count <= 12
+
+
+async def test_events_without_an_id_are_kept(freezer: FrozenDateTimeFactory) -> None:
+    freezer.move_to("2027-01-01 08:00:00+00:00")
+    base = midnight(DAY)
+    events = [
+        {"startTime": base + h * HOUR, "endTime": base + (h + 1) * HOUR}
+        for h in range(24)
+    ]
+    entry = LGHorizonEpgEntry({"channelId": "npo1", "events": events})
+    cache = EpgCache()
+    await cache.async_refresh(make_api(return_value=LGHorizonEpg([entry])))
+
+    assert len(cache.events("npo1")) == 24

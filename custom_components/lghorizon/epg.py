@@ -10,7 +10,10 @@ from lghorizon import LGHorizonApi, LGHorizonEpgEvent
 _LOGGER = logging.getLogger(__name__)
 
 REFRESH_INTERVAL = 6 * 3600
+# After a failed or incomplete download, doubled each time up to the maximum. Some
+# providers may never have a complete guide for a language; do not keep asking.
 RETRY_INTERVAL = 600
+MAX_RETRY_INTERVAL = 2 * 3600
 SEGMENT = 6 * 3600
 # From this hour (UTC) the next day is needed to know what is on after midnight.
 TOMORROW_FROM_HOUR = 18
@@ -27,6 +30,7 @@ class EpgCache:
         """Init the cache."""
         self._days: dict[dt.date, dict[str, list[LGHorizonEpgEvent]]] = {}
         self._next_fetch: dict[dt.date, float] = {}
+        self._retry_interval = RETRY_INTERVAL
         self._events: dict[str, list[LGHorizonEpgEvent]] = {}
         self._lock = asyncio.Lock()
 
@@ -53,11 +57,15 @@ class EpgCache:
             for day in self._due_days():
                 # Set first: a failing download also has to wait for its retry.
                 now = dt_util.utcnow().timestamp()
-                self._next_fetch[day] = now + RETRY_INTERVAL
+                self._next_fetch[day] = now + self._retry_interval
+                self._retry_interval = min(
+                    self._retry_interval * 2, MAX_RETRY_INTERVAL
+                )
                 epg = await api.get_epg(day)
                 channels = {entry.channel_id: entry.events for entry in epg.entries}
                 if _is_complete(day, channels):
                     self._next_fetch[day] = now + REFRESH_INTERVAL
+                    self._retry_interval = RETRY_INTERVAL
                 else:
                     _LOGGER.debug("EPG of %s is incomplete, retrying later", day)
                     if day in self._days:
@@ -70,11 +78,15 @@ class EpgCache:
         today = dt_util.utcnow().date()
         self._days = {day: c for day, c in self._days.items() if day >= today}
         self._next_fetch = {d: t for d, t in self._next_fetch.items() if d >= today}
-        merged: dict[str, dict[str, LGHorizonEpgEvent]] = {}
+        merged: dict[str, dict[str | float, LGHorizonEpgEvent]] = {}
         for day in sorted(self._days):
             for channel_id, events in self._days[day].items():
                 merged.setdefault(channel_id, {}).update(
-                    {e.event_id: e for e in events if e.start_time is not None}
+                    {
+                        e.event_id or e.start_time: e
+                        for e in events
+                        if e.start_time is not None
+                    }
                 )
         self._events = {
             channel_id: sorted(events.values(), key=lambda e: e.start_time)
